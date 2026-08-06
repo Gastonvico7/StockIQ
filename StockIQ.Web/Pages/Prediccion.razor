@@ -1,0 +1,117 @@
+﻿@page "/prediccion"
+@inject HttpClient Http
+
+<PageTitle>Predicción — StockIQ</PageTitle>
+
+<h1>Predicción de Demanda</h1>
+
+<div class="card p-3 mb-4">
+    <div class="row">
+        <div class="col-md-4 mb-2">
+            <label>Producto</label>
+            <select class="form-select" @bind="productoId">
+                <option value="0">Seleccioná...</option>
+                @foreach (var p in productos)
+                {
+                    <option value="@p.Id">@p.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 mb-2">
+            <label>Mes</label>
+            <select class="form-select" @bind="mes">
+                <option value="1">Enero</option>
+                <option value="2">Febrero</option>
+                <option value="3">Marzo</option>
+                <option value="4">Abril</option>
+                <option value="5">Mayo</option>
+                <option value="6">Junio</option>
+                <option value="7">Julio</option>
+                <option value="8">Agosto</option>
+                <option value="9">Septiembre</option>
+                <option value="10">Octubre</option>
+                <option value="11">Noviembre</option>
+                <option value="12">Diciembre</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-end mb-2">
+            <button class="btn btn-primary w-100" @onclick="Predecir">Generar Predicción</button>
+        </div>
+    </div>
+</div>
+
+@if (resultado != null)
+{
+    <div class="card p-4">
+        <h5>Resultado para: <strong>@resultado.ProductoNombre</strong></h5>
+        <hr />
+        @if (resultado.DatosInsuficientes)
+        {
+            <div class="alert alert-warning">
+                ⚠️ No hay suficiente historial de ventas para generar una predicción confiable para este producto.
+            </div>
+        }
+        else
+        {
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="card text-white bg-primary p-3 text-center">
+                        <h6>Demanda Predicha</h6>
+                        <h3>@resultado.DemandaPredicha.ToString("N0")</h3>
+                        <small>unidades</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-secondary p-3 text-center">
+                        <h6>Stock Actual</h6>
+                        <h3>@resultado.StockActual</h3>
+                        <small>unidades</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card p-3 text-center @(resultado.AlertaQuiebre ? "bg-danger text-white" : "bg-success text-white")">
+                        <h6>Alerta de Quiebre</h6>
+                        <h3>@(resultado.AlertaQuiebre ? "⚠️ SÍ" : "✅ NO")</h3>
+                        <small>@(resultado.AlertaQuiebre ? "Riesgo de quiebre" : "Stock suficiente")</small>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<ProductoDto> productos = new();
+    private int productoId = 0;
+    private int mes = DateTime.Now.Month;
+    private PrediccionDto? resultado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+    }
+
+    private async Task Predecir()
+    {
+        if (productoId == 0) return;
+        resultado = await Http.GetFromJsonAsync<PrediccionDto>(
+            $"api/Prediccion?productoId={productoId}&mes={mes}");
+    }
+
+    public class ProductoDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+    }
+
+    public class PrediccionDto
+    {
+        public int ProductoId { get; set; }
+        public string ProductoNombre { get; set; } = string.Empty;
+        public int Mes { get; set; }
+        public float DemandaPredicha { get; set; }
+        public bool AlertaQuiebre { get; set; }
+        public int StockActual { get; set; }
+        public bool DatosInsuficientes { get; set; }
+    }
+}

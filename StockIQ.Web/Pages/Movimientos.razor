@@ -1,0 +1,162 @@
+﻿@page "/movimientos"
+@inject HttpClient Http
+
+<PageTitle>Movimientos — StockIQ</PageTitle>
+
+<h1>Movimientos de Stock</h1>
+
+<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
+    + Registrar Movimiento
+</button>
+
+@if (mostrarFormulario)
+{
+    <div class="card mb-4 p-3">
+        <h5>Nuevo Movimiento</h5>
+        <div class="row">
+            <div class="col-md-3 mb-2">
+                <label>Producto</label>
+                <select class="form-select" @bind="nuevo.ProductoId">
+                    <option value="0">Seleccioná...</option>
+                    @foreach (var p in productos)
+                    {
+                        <option value="@p.Id">@p.Nombre</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Tipo</label>
+                <select class="form-select" @bind="nuevo.Tipo">
+                    <option value="1">Ingreso</option>
+                    <option value="2">Egreso</option>
+                    <option value="3">Ajuste</option>
+                </select>
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Cantidad</label>
+                <input type="number" class="form-control" @bind="nuevo.Cantidad" />
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Motivo</label>
+                <input class="form-control" @bind="nuevo.Motivo" placeholder="Obligatorio en ajustes" />
+            </div>
+        </div>
+        <div class="mt-2">
+            <button class="btn btn-success me-2" @onclick="Guardar">Registrar</button>
+            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
+        </div>
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger mt-2">@error</div>
+        }
+    </div>
+}
+
+@if (movimientos == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>Producto</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Motivo</th>
+                <th>Usuario</th>
+                <th>Fecha</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in movimientos)
+            {
+                <tr>
+                    <td>@m.ProductoNombre</td>
+                    <td>
+                        @if (m.Tipo == "Ingreso")
+                        {
+                            <span class="badge bg-success">Ingreso</span>
+                        }
+                        else if (m.Tipo == "Egreso")
+                        {
+                            <span class="badge bg-danger">Egreso</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning text-dark">Ajuste</span>
+                        }
+                    </td>
+                    <td>@m.Cantidad</td>
+                    <td>@m.Motivo</td>
+                    <td>@m.UsuarioResponsable</td>
+                    <td>@m.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<MovimientoDto>? movimientos;
+    private List<ProductoDto> productos = new();
+    private bool mostrarFormulario = false;
+    private string? error;
+    private NuevoMovimiento nuevo = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        movimientos = await Http.GetFromJsonAsync<List<MovimientoDto>>("api/Movimientos");
+        productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+    }
+
+    private async Task Guardar()
+    {
+        error = null;
+        nuevo.UsuarioResponsable = "admin";
+        var response = await Http.PostAsJsonAsync("api/Movimientos", nuevo);
+        if (response.IsSuccessStatusCode)
+        {
+            mostrarFormulario = false;
+            nuevo = new();
+            await Cargar();
+        }
+        else
+        {
+            var msg = await response.Content.ReadAsStringAsync();
+            error = msg;
+        }
+    }
+
+    public class MovimientoDto
+    {
+        public int Id { get; set; }
+        public string ProductoNombre { get; set; } = string.Empty;
+        public string Tipo { get; set; } = string.Empty;
+        public int Cantidad { get; set; }
+        public string? Motivo { get; set; }
+        public string UsuarioResponsable { get; set; } = string.Empty;
+        public DateTime FechaCreacion { get; set; }
+    }
+
+    public class ProductoDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+    }
+
+    public class NuevoMovimiento
+    {
+        public int ProductoId { get; set; }
+        public int Tipo { get; set; } = 1;
+        public int Cantidad { get; set; }
+        public string? Motivo { get; set; }
+        public string UsuarioResponsable { get; set; } = string.Empty;
+    }
+}

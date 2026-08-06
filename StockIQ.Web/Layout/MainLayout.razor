@@ -1,0 +1,33 @@
+﻿@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+@if (!Auth.EstaAutenticado && !Nav.Uri.Contains("/login"))
+{
+    Nav.NavigateTo("/login");
+}
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+    <main>
+        <div class="top-row px-4">
+            <span class="fw-bold">StockIQ</span>
+            <button class="btn btn-sm btn-outline-light ms-auto" @onclick="Logout">
+                Cerrar sesión
+            </button>
+        </div>
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+@code {
+    private void Logout()
+    {
+        Auth.Logout();
+        Nav.NavigateTo("/login");
+    }
+}

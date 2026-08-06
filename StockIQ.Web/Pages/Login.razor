@@ -1,0 +1,64 @@
+﻿@page "/login"
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Login — StockIQ</PageTitle>
+
+<div class="row justify-content-center mt-5">
+    <div class="col-md-4">
+        <div class="card shadow">
+            <div class="card-body p-4">
+                <h3 class="text-center mb-4">
+                    <strong>StockIQ</strong>
+                </h3>
+                <h5 class="text-center text-muted mb-4">Iniciar sesión</h5>
+
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="alert alert-danger">@error</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label">Email</label>
+                    <input type="email" class="form-control" @bind="email" placeholder="admin@stockiq.com" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Contraseña</label>
+                    <input type="password" class="form-control" @bind="password" />
+                </div>
+                <button class="btn btn-primary w-100" @onclick="DoLogin" disabled="@cargando">
+                    @if (cargando)
+                    {
+                        <span>Iniciando sesión...</span>
+                    }
+                    else
+                    {
+                        <span>Ingresar</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private string? error;
+    private bool cargando = false;
+
+    private async Task DoLogin()
+    {
+        cargando = true;
+        error = null;
+
+        var ok = await Auth.Login(email, password);
+
+        if (ok)
+            Nav.NavigateTo("/");
+        else
+            error = "Email o contraseña incorrectos.";
+
+        cargando = false;
+    }
+}

@@ -1,0 +1,127 @@
+﻿@page "/categorias"
+@inject HttpClient Http
+
+<PageTitle>Categorías — StockIQ</PageTitle>
+
+<h1>Categorías</h1>
+
+<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
+    + Nueva Categoría
+</button>
+
+@if (mostrarFormulario)
+{
+    <div class="card mb-4 p-3">
+        <h5>Nueva Categoría</h5>
+        <div class="row">
+            <div class="col-md-4 mb-2">
+                <label>Nombre</label>
+                <input class="form-control" @bind="nuevo.Nombre" />
+            </div>
+            <div class="col-md-4 mb-2">
+                <label>Descripción</label>
+                <input class="form-control" @bind="nuevo.Descripcion" />
+            </div>
+            <div class="col-md-4 mb-2">
+                <label>Meses de Garantía</label>
+                <input type="number" class="form-control" @bind="nuevo.MesesGarantia" />
+            </div>
+        </div>
+        <div class="mt-2">
+            <button class="btn btn-success me-2" @onclick="Guardar">Guardar</button>
+            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
+        </div>
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger mt-2">@error</div>
+        }
+    </div>
+}
+
+@if (categorias == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>Nombre</th>
+                <th>Descripción</th>
+                <th>Meses Garantía</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in categorias)
+            {
+                <tr>
+                    <td>@c.Nombre</td>
+                    <td>@c.Descripcion</td>
+                    <td>@c.MesesGarantia</td>
+                    <td>
+                        <button class="btn btn-sm btn-danger"
+                                @onclick="() => Eliminar(c.Id)">
+                            Eliminar
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<CategoriaDto>? categorias;
+    private bool mostrarFormulario = false;
+    private string? error;
+    private NuevaCategoria nuevo = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        categorias = await Http.GetFromJsonAsync<List<CategoriaDto>>("api/Categorias");
+    }
+
+    private async Task Guardar()
+    {
+        error = null;
+        var response = await Http.PostAsJsonAsync("api/Categorias", nuevo);
+        if (response.IsSuccessStatusCode)
+        {
+            mostrarFormulario = false;
+            nuevo = new();
+            await Cargar();
+        }
+        else
+        {
+            error = "Error al guardar la categoría.";
+        }
+    }
+
+    private async Task Eliminar(int id)
+    {
+        await Http.DeleteAsync($"api/Categorias/{id}");
+        await Cargar();
+    }
+
+    public class CategoriaDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
+        public int MesesGarantia { get; set; }
+    }
+
+    public class NuevaCategoria
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
+        public int MesesGarantia { get; set; }
+    }
+}

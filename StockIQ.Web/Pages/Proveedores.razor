@@ -1,0 +1,135 @@
+﻿@page "/proveedores"
+@inject HttpClient Http
+
+<PageTitle>Proveedores — StockIQ</PageTitle>
+
+<h1>Proveedores</h1>
+
+<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
+    + Nuevo Proveedor
+</button>
+
+@if (mostrarFormulario)
+{
+    <div class="card mb-4 p-3">
+        <h5>Nuevo Proveedor</h5>
+        <div class="row">
+            <div class="col-md-3 mb-2">
+                <label>Nombre</label>
+                <input class="form-control" @bind="nuevo.Nombre" />
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Teléfono</label>
+                <input class="form-control" @bind="nuevo.Telefono" />
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Email</label>
+                <input class="form-control" @bind="nuevo.Email" />
+            </div>
+            <div class="col-md-3 mb-2">
+                <label>Días de entrega (Lead Time)</label>
+                <input type="number" class="form-control" @bind="nuevo.LeadTimeDias" />
+            </div>
+        </div>
+        <div class="mt-2">
+            <button class="btn btn-success me-2" @onclick="Guardar">Guardar</button>
+            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
+        </div>
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger mt-2">@error</div>
+        }
+    </div>
+}
+
+@if (proveedores == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>Nombre</th>
+                <th>Teléfono</th>
+                <th>Email</th>
+                <th>Lead Time (días)</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in proveedores)
+            {
+                <tr>
+                    <td>@p.Nombre</td>
+                    <td>@p.Telefono</td>
+                    <td>@p.Email</td>
+                    <td>@p.LeadTimeDias</td>
+                    <td>
+                        <button class="btn btn-sm btn-danger"
+                                @onclick="() => Eliminar(p.Id)">
+                            Eliminar
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ProveedorDto>? proveedores;
+    private bool mostrarFormulario = false;
+    private string? error;
+    private NuevoProveedor nuevo = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        proveedores = await Http.GetFromJsonAsync<List<ProveedorDto>>("api/Proveedores");
+    }
+
+    private async Task Guardar()
+    {
+        error = null;
+        var response = await Http.PostAsJsonAsync("api/Proveedores", nuevo);
+        if (response.IsSuccessStatusCode)
+        {
+            mostrarFormulario = false;
+            nuevo = new();
+            await Cargar();
+        }
+        else
+        {
+            error = "Error al guardar el proveedor.";
+        }
+    }
+
+    private async Task Eliminar(int id)
+    {
+        await Http.DeleteAsync($"api/Proveedores/{id}");
+        await Cargar();
+    }
+
+    public class ProveedorDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string? Telefono { get; set; }
+        public string? Email { get; set; }
+        public int LeadTimeDias { get; set; }
+    }
+
+    public class NuevoProveedor
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string? Telefono { get; set; }
+        public string? Email { get; set; }
+        public int LeadTimeDias { get; set; }
+    }
+}

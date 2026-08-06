@@ -1,0 +1,6 @@
+@StockIQ.API_HostAddress = http://localhost:5193
+
+GET {{StockIQ.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
