@@ -476,6 +476,10 @@ namespace StockIQ.Infrastructure.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ClienteNombre")
                         .HasColumnType("nvarchar(max)");
 

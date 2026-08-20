@@ -28,15 +28,8 @@ namespace StockIQ.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Registrar([FromBody] RegistrarMovimientoCommand command)
         {
-            try
-            {
-                var id = await _mediator.Send(command);
-                return CreatedAtAction(nameof(GetAll), new { id }, id);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            var id = await _mediator.Send(command);
+            return CreatedAtAction(nameof(GetAll), new { id }, id);
         }
     }
 }

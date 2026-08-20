@@ -5,7 +5,7 @@ using StockIQ.Application.Features.Dashboard.Queries;
 
 namespace StockIQ.API.Controllers
 {
-    //[Authorize]
+    [Authorize]
     [ApiController]
     [Route("api/[controller]")]
     public class DashboardController : ControllerBase

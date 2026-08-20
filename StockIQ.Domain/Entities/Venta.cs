@@ -16,5 +16,7 @@ namespace StockIQ.Domain.Entities
 
         // Navegación
         public ICollection<VentaDetalle> Detalles { get; set; } = new List<VentaDetalle>();
+       public string Canal { get; set; } = "Mostrador"; // Mostrador, MercadoLibre, Empretienda
     }
-}
+
+ }

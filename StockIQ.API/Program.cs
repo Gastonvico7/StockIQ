@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StockIQ.Application.Interfaces;
@@ -45,6 +46,11 @@ builder.Services.AddScoped<IPrediccionService, PrediccionService>();
 builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssembly(
         typeof(StockIQ.Application.Features.Categorias.Commands.CrearCategoriaCommand).Assembly));
+
+// FluentValidation
+builder.Services.AddValidatorsFromAssembly(
+    typeof(StockIQ.Application.Features.Ventas.Commands.RegistrarVentaValidator).Assembly);
+
 
 // Controllers
 builder.Services.AddControllers();
@@ -95,7 +101,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-
+app.UseMiddleware<StockIQ.API.Middlewares.ErrorHandlingMiddleware>();
 app.UseHttpsRedirection();
 app.UseCors("AllowBlazor");
 app.UseAuthentication();

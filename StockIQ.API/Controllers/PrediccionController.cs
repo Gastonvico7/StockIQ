@@ -20,19 +20,12 @@ namespace StockIQ.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetPrediccion([FromQuery] int productoId, [FromQuery] int mes)
         {
-            try
+            var result = await _mediator.Send(new GetPrediccionQuery
             {
-                var result = await _mediator.Send(new GetPrediccionQuery
-                {
-                    ProductoId = productoId,
-                    Mes = mes
-                });
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+                ProductoId = productoId,
+                Mes = mes
+            });
+            return Ok(result);
         }
     }
 }

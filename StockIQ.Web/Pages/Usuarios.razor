@@ -1,0 +1,134 @@
+﻿@page "/usuarios"
+@inject HttpClient Http
+
+<PageTitle>Usuarios — StockIQ</PageTitle>
+
+<h1>Gestión de Usuarios</h1>
+
+<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
+    + Nuevo Usuario
+</button>
+
+@if (mostrarFormulario)
+{
+    <div class="card mb-4 p-3">
+        <h5>Nuevo Usuario</h5>
+        <div class="row">
+            <div class="col-md-4 mb-2">
+                <label>Email</label>
+                <input type="email" class="form-control" @bind="nuevo.Email" />
+            </div>
+            <div class="col-md-4 mb-2">
+                <label>Contraseña</label>
+                <input type="password" class="form-control" @bind="nuevo.Password" />
+            </div>
+            <div class="col-md-4 mb-2">
+                <label>Rol</label>
+                <select class="form-select" @bind="nuevo.Rol">
+                    <option value="Admin">Admin</option>
+                    <option value="Vendedor">Vendedor</option>
+                    <option value="Deposito">Depósito</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-2">
+            <button class="btn btn-success me-2" @onclick="Guardar">Crear Usuario</button>
+            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
+        </div>
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger mt-2">@error</div>
+        }
+        @if (!string.IsNullOrEmpty(exito))
+        {
+            <div class="alert alert-success mt-2">@exito</div>
+        }
+    </div>
+}
+
+@if (usuarios == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>Email</th>
+                <th>Rol</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in usuarios)
+            {
+                <tr>
+                    <td>@u.Email</td>
+                    <td>
+                        @if (u.Rol == "Admin")
+                        {
+                            <span class="badge bg-danger">Admin</span>
+                        }
+                        else if (u.Rol == "Vendedor")
+                        {
+                            <span class="badge bg-primary">Vendedor</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Depósito</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<UsuarioDto>? usuarios;
+    private bool mostrarFormulario = false;
+    private string? error;
+    private string? exito;
+    private NuevoUsuario nuevo = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        usuarios = await Http.GetFromJsonAsync<List<UsuarioDto>>("api/Usuarios");
+    }
+
+    private async Task Guardar()
+    {
+        error = null;
+        exito = null;
+        var response = await Http.PostAsJsonAsync("api/Usuarios", nuevo);
+        if (response.IsSuccessStatusCode)
+        {
+            exito = $"Usuario {nuevo.Email} creado correctamente con rol {nuevo.Rol}.";
+            nuevo = new();
+            await Cargar();
+        }
+        else
+        {
+            var msg = await response.Content.ReadAsStringAsync();
+            error = msg;
+        }
+    }
+
+    public class UsuarioDto
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Rol { get; set; } = string.Empty;
+    }
+
+    public class NuevoUsuario
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string Rol { get; set; } = "Vendedor";
+    }
+}

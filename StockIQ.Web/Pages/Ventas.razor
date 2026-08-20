@@ -68,6 +68,7 @@ else
                 <th>ID</th>
                 <th>Cliente</th>
                 <th>Vendedor</th>
+                <th>Canal</th>
                 <th>Total</th>
                 <th>Estado</th>
                 <th>Fecha</th>
@@ -81,6 +82,20 @@ else
                     <td>#@v.Id</td>
                     <td>@(v.ClienteNombre ?? "Sin nombre")</td>
                     <td>@v.UsuarioVendedor</td>
+                    <td>
+                        @if (v.Canal == "MercadoLibre")
+                        {
+                            <span class="badge bg-warning text-dark">🛒 MercadoLibre</span>
+                        }
+                        else if (v.Canal == "Empretienda")
+                        {
+                            <span class="badge bg-info">🌐 Empretienda</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">🏪 Mostrador</span>
+                        }
+                    </td>
                     <td>$@v.Total.ToString("N0")</td>
                     <td>
                         @if (v.Estado == "Activa")
@@ -164,6 +179,7 @@ else
         public int Id { get; set; }
         public string? ClienteNombre { get; set; }
         public string UsuarioVendedor { get; set; } = string.Empty;
+        public string Canal { get; set; } = "Mostrador";
         public decimal Total { get; set; }
         public string Estado { get; set; } = string.Empty;
         public DateTime FechaCreacion { get; set; }

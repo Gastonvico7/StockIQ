@@ -28,31 +28,17 @@ namespace StockIQ.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Generar([FromBody] GenerarPedidoCommand command)
         {
-            try
-            {
-                var id = await _mediator.Send(command);
-                return CreatedAtAction(nameof(GetAll), new { id }, id);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            var id = await _mediator.Send(command);
+            return CreatedAtAction(nameof(GetAll), new { id }, id);
         }
 
         [HttpPut("{id}/recepcion")]
         public async Task<IActionResult> ConfirmarRecepcion(int id, [FromBody] ConfirmarRecepcionCommand command)
         {
-            try
-            {
-                command.PedidoId = id;
-                var result = await _mediator.Send(command);
-                if (!result) return NotFound();
-                return NoContent();
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            command.PedidoId = id;
+            var result = await _mediator.Send(command);
+            if (!result) return NotFound();
+            return NoContent();
         }
     }
 }

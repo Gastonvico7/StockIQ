@@ -32,34 +32,20 @@ namespace StockIQ.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Registrar([FromBody] RegistrarVentaCommand command)
         {
-            try
-            {
-                var id = await _mediator.Send(command);
-                return CreatedAtAction(nameof(GetAll), new { id }, id);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            var id = await _mediator.Send(command);
+            return CreatedAtAction(nameof(GetAll), new { id }, id);
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Anular(int id, [FromQuery] string usuarioResponsable)
         {
-            try
+            var result = await _mediator.Send(new AnularVentaCommand
             {
-                var result = await _mediator.Send(new AnularVentaCommand
-                {
-                    Id = id,
-                    UsuarioResponsable = usuarioResponsable
-                });
-                if (!result) return NotFound();
-                return NoContent();
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(ex.Message);
-            }
+                Id = id,
+                UsuarioResponsable = usuarioResponsable
+            });
+            if (!result) return NotFound();
+            return NoContent();
         }
     }
 }
