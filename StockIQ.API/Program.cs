@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using StockIQ.Application.Interfaces;
 using StockIQ.Infrastructure.Persistence.Data;
 using StockIQ.Infrastructure.Services;
+using StockIQ.API.Services;
 ;
 
 
@@ -15,6 +16,7 @@ builder.Services.AddDbContext<StockIQDbContext>(options =>
 // Identity
 builder.Services.AddIdentity<Microsoft.AspNetCore.Identity.IdentityUser, Microsoft.AspNetCore.Identity.IdentityRole>()
     .AddEntityFrameworkStores<StockIQDbContext>()
+    .AddErrorDescriber<SpanishIdentityErrorDescriber>()
     .AddDefaultTokenProviders();
 
 // JWT Authentication
@@ -42,6 +44,10 @@ builder.Services.AddAuthentication(options =>
 // IStockIQDbContext ? StockIQDbContext (inyección de dependencias)
 builder.Services.AddScoped<IStockIQDbContext, StockIQDbContext>();
 builder.Services.AddScoped<IPrediccionService, PrediccionService>();
+builder.Services.AddScoped<EmailService>();
+builder.Services.AddScoped<DemoDataService>();
+
+
 // MediatR
 builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssembly(
@@ -109,18 +115,34 @@ app.UseAuthorization();
 app.MapControllers();
 
 
-// Seed: crear usuario admin inicial
+// Seed: roles, migración de roles viejos y usuario admin inicial
 using (var scope = app.Services.CreateScope())
 {
     var userManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser>>();
     var roleManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<Microsoft.AspNetCore.Identity.IdentityRole>>();
 
     // Crear roles
-    string[] roles = { "Admin", "Vendedor", "Deposito" };
+    string[] roles = { "Admin", "Empleado" };
     foreach (var rol in roles)
     {
         if (!await roleManager.RoleExistsAsync(rol))
             await roleManager.CreateAsync(new Microsoft.AspNetCore.Identity.IdentityRole(rol));
+    }
+
+    // Los usuarios con roles viejos pasan a "Empleado"
+    foreach (var viejo in new[] { "Vendedor", "Deposito" })
+    {
+        var rolViejo = await roleManager.FindByNameAsync(viejo);
+        if (rolViejo == null) continue;
+
+        foreach (var u in await userManager.GetUsersInRoleAsync(viejo))
+        {
+            await userManager.RemoveFromRoleAsync(u, viejo);
+            if (!await userManager.IsInRoleAsync(u, "Empleado"))
+                await userManager.AddToRoleAsync(u, "Empleado");
+        }
+
+        await roleManager.DeleteAsync(rolViejo);
     }
 
     // Crear usuario admin

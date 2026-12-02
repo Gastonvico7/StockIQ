@@ -1,43 +1,279 @@
 ﻿@page "/login"
+@layout EmptyLayout
 @inject AuthService Auth
 @inject NavigationManager Nav
 
 <PageTitle>Login — StockIQ</PageTitle>
 
-<div class="row justify-content-center mt-5">
-    <div class="col-md-4">
-        <div class="card shadow">
-            <div class="card-body p-4">
-                <h3 class="text-center mb-4">
-                    <strong>StockIQ</strong>
-                </h3>
-                <h5 class="text-center text-muted mb-4">Iniciar sesión</h5>
+<style>
+    .login-page {
+        position: relative;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 2rem;
+        background: #0B1F3A;
+        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
 
-                @if (!string.IsNullOrEmpty(error))
-                {
-                    <div class="alert alert-danger">@error</div>
-                }
+    .login-card {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 380px;
+        animation: aparecer 0.6s ease both;
+    }
 
-                <div class="mb-3">
-                    <label class="form-label">Email</label>
-                    <input type="email" class="form-control" @bind="email" placeholder="admin@stockiq.com" />
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Contraseña</label>
-                    <input type="password" class="form-control" @bind="password" />
-                </div>
-                <button class="btn btn-primary w-100" @onclick="DoLogin" disabled="@cargando">
-                    @if (cargando)
-                    {
-                        <span>Iniciando sesión...</span>
-                    }
-                    else
-                    {
-                        <span>Ingresar</span>
-                    }
-                </button>
-            </div>
+    .login-logo {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        margin-bottom: 2.75rem;
+        font-size: 1.6rem;
+        color: #FFFFFF;
+    }
+
+        .login-logo b {
+            font-weight: 600;
+            color: #6FA8E8;
+        }
+
+    .login-card h1 {
+        margin: 0 0 0.5rem;
+        font-family: "Fraunces", Georgia, "Times New Roman", serif;
+        font-weight: 400;
+        font-size: 2.2rem;
+        letter-spacing: -0.01em;
+        color: #FFFFFF;
+    }
+
+    .login-sub {
+        margin: 0 0 2.25rem;
+        font-size: 0.95rem;
+        color: #9FB4D0;
+    }
+
+    .campo {
+        margin-bottom: 1.4rem;
+    }
+
+        .campo label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: #9FB4D0;
+        }
+
+        .campo .form-control {
+            height: 48px;
+            padding: 0 1rem;
+            border: 1px solid #24457A;
+            border-radius: 10px;
+            background: #12305A;
+            font-size: 0.97rem;
+            color: #FFFFFF;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+            .campo .form-control::placeholder {
+                color: #8FA8C8;
+            }
+
+            .campo .form-control:focus {
+                border-color: #6FA8E8;
+                box-shadow: 0 0 0 4px rgba(111, 168, 232, 0.18);
+                outline: none;
+                background: #12305A;
+                color: #FFFFFF;
+            }
+
+            .campo .form-control:-webkit-autofill {
+                -webkit-box-shadow: 0 0 0 1000px #12305A inset;
+                -webkit-text-fill-color: #FFFFFF;
+            }
+
+    .campo-clave {
+        position: relative;
+    }
+
+        .campo-clave .form-control {
+            padding-right: 5.5rem;
+        }
+
+    .toggle-clave {
+        position: absolute;
+        right: 0.9rem;
+        top: 50%;
+        transform: translateY(-50%);
+        padding: 0;
+        border: none;
+        background: none;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #6FA8E8;
+        cursor: pointer;
+    }
+
+    .fila-opciones {
+        display: flex;
+        justify-content: flex-end;
+        margin: -0.4rem 0 1.75rem;
+    }
+
+    .forgot-link {
+        font-size: 0.85rem;
+        color: #9FB4D0;
+        text-decoration: none;
+        transition: color 0.2s;
+    }
+
+        .forgot-link:hover {
+            color: #FFFFFF;
+            text-decoration: underline;
+        }
+
+    .btn-ingresar {
+        width: 100%;
+        height: 50px;
+        border: none;
+        border-radius: 10px;
+        background: #FFB300;
+        font-size: 0.97rem;
+        font-weight: 600;
+        color: #0B1F3A;
+        cursor: pointer;
+        transition: background 0.2s, transform 0.2s;
+    }
+
+        .btn-ingresar:hover:not(:disabled) {
+            background: #FFC233;
+            transform: translateY(-1px);
+        }
+
+        .btn-ingresar:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+
+    .login-error {
+        margin-bottom: 1.4rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid #8C3A4A;
+        border-radius: 10px;
+        background: rgba(220, 53, 69, 0.14);
+        font-size: 0.9rem;
+        color: #FFB3BD;
+    }
+
+    .pie-form {
+        margin-top: 2.5rem;
+        font-size: 0.78rem;
+        color: #6F87A8;
+    }
+
+    /* Barras decorativas del logo */
+    .brand-bars {
+        position: absolute;
+        right: 4rem;
+        bottom: 0;
+        display: flex;
+        align-items: flex-end;
+        gap: 14px;
+    }
+
+        .brand-bars span {
+            display: block;
+            width: 52px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-bottom: none;
+            border-radius: 8px 8px 0 0;
+        }
+
+            .brand-bars span:nth-child(1) {
+                height: 150px;
+            }
+
+            .brand-bars span:nth-child(2) {
+                height: 260px;
+            }
+
+            .brand-bars span:nth-child(3) {
+                height: 380px;
+                border-color: rgba(255, 179, 0, 0.5);
+            }
+
+    @@keyframes aparecer {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    @@media (max-width: 900px) {
+        .brand-bars {
+            display: none;
+        }
+    }
+</style>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="4" y="4" width="56" height="56" rx="12" fill="#1565C0" />
+                <rect x="14" y="34" width="9" height="14" rx="2" fill="#FFFFFF" />
+                <rect x="28" y="24" width="9" height="24" rx="2" fill="#FFFFFF" />
+                <rect x="42" y="14" width="9" height="34" rx="2" fill="#FFB300" />
+            </svg>
+            <span>Stock<b>IQ</b></span>
         </div>
+
+        <h1>Bienvenido</h1>
+        <p class="login-sub">Ingresá tus credenciales para continuar.</p>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="login-error">@error</div>
+        }
+
+        <form @onsubmit="DoLogin" @onsubmit:preventDefault>
+            <div class="campo">
+                <label>Email</label>
+                <input type="email" class="form-control" @bind="email" placeholder="admin@stockiq.com" />
+            </div>
+
+            <div class="campo">
+                <label>Contraseña</label>
+                <div class="campo-clave">
+                    <input type="@(mostrarClave ? "text" : "password")" class="form-control" @bind="password" />
+                    <button type="button" class="toggle-clave" @onclick="() => mostrarClave = !mostrarClave">
+                        @(mostrarClave ? "Ocultar" : "Mostrar")
+                    </button>
+                </div>
+            </div>
+
+            <div class="fila-opciones">
+                <a href="recuperar-contrasena" class="forgot-link">¿Olvidaste tu contraseña?</a>
+            </div>
+
+            <button type="submit" class="btn-ingresar" disabled="@cargando">
+                @(cargando ? "Ingresando..." : "Ingresar")
+            </button>
+        </form>
+
+        <div class="pie-form">© 2026 StockIQ · Gestión de inventario</div>
+    </div>
+
+    <div class="brand-bars" aria-hidden="true">
+        <span></span><span></span><span></span>
     </div>
 </div>
 
@@ -46,6 +282,7 @@
     private string password = string.Empty;
     private string? error;
     private bool cargando = false;
+    private bool mostrarClave = false;
 
     private async Task DoLogin()
     {

@@ -1,5 +1,4 @@
 ﻿using System.Net.Http.Json;
-using System.Text.Json;
 
 namespace StockIQ.Web.Services
 {
@@ -16,6 +15,10 @@ namespace StockIQ.Web.Services
         public bool EstaAutenticado => !string.IsNullOrEmpty(_token);
         public string? Token => _token;
 
+        public string Email { get; private set; } = string.Empty;
+        public string Rol { get; private set; } = string.Empty;
+        public bool EsAdmin => string.Equals(Rol, "Admin", StringComparison.OrdinalIgnoreCase);
+
         public async Task<bool> Login(string email, string password)
         {
             var response = await _http.PostAsJsonAsync("api/Auth/login", new
@@ -30,6 +33,8 @@ namespace StockIQ.Web.Services
             if (resultado == null) return false;
 
             _token = resultado.Token;
+            Rol = resultado.Rol;
+            Email = string.IsNullOrWhiteSpace(resultado.Email) ? email : resultado.Email;
 
             // Agregar el token a todos los requests futuros
             _http.DefaultRequestHeaders.Authorization =
@@ -41,6 +46,8 @@ namespace StockIQ.Web.Services
         public void Logout()
         {
             _token = null;
+            Rol = string.Empty;
+            Email = string.Empty;
             _http.DefaultRequestHeaders.Authorization = null;
         }
 

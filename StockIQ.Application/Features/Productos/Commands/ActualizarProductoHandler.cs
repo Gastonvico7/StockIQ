@@ -24,6 +24,7 @@ namespace StockIQ.Application.Features.Productos.Commands
             producto.Nombre = request.Nombre;
             producto.Descripcion = request.Descripcion;
             producto.Precio = request.Precio;
+            producto.StockActual = request.StockActual;
             producto.StockMinimo = request.StockMinimo;
             producto.StockMaximo = request.StockMaximo;
             producto.CategoriaId = request.CategoriaId;

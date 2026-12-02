@@ -1,15 +1,17 @@
-﻿using Microsoft.ML;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.ML;
 using Microsoft.ML.Data;
 using StockIQ.Application.Interfaces;
-using Microsoft.EntityFrameworkCore;
+using StockIQ.Domain.Enums;
 
 namespace StockIQ.Infrastructure.Services
 {
-    public class DatoVenta
+    // Una fila = las unidades vendidas de un producto en un mes
+    public class FilaMensual
     {
-        [LoadColumn(0)] public float Mes { get; set; }
-        [LoadColumn(1)] public float ProductoId { get; set; }
-        [LoadColumn(2)] public float CantidadVendida { get; set; }
+        public string MesTexto { get; set; } = "1";   // el mes se trata como categoría (estacionalidad)
+        public float Tendencia { get; set; }          // años transcurridos desde el primer mes con datos
+        public float Cantidad { get; set; }
     }
 
     public class PrediccionDemanda
@@ -20,6 +22,9 @@ namespace StockIQ.Infrastructure.Services
 
     public class PrediccionService : IPrediccionService
     {
+        private const int HorizonteAlertaDias = 7;   // la alerta salta si el stock no cubre estos días
+        private const int MesesMinimos = 6;          // meses con ventas necesarios para predecir
+
         private readonly IStockIQDbContext _context;
         private readonly MLContext _mlContext;
 
@@ -31,41 +36,70 @@ namespace StockIQ.Infrastructure.Services
 
         public async Task<float> PredecirDemanda(int productoId, int mes)
         {
-            // Obtener historial de ventas del producto
-            var historial = await _context.VentaDetalles
-                .Include(vd => vd.Venta)
-                .Where(vd => vd.ProductoId == productoId && vd.Venta.Estado == Domain.Enums.EstadoVenta.Activa)
-                .GroupBy(vd => vd.Venta.FechaCreacion.Month)
-                .Select(g => new DatoVenta
-                {
-                    Mes = g.Key,
-                    ProductoId = productoId,
-                    CantidadVendida = g.Sum(vd => vd.Cantidad)
-                })
+            var hoy = DateTime.UtcNow;
+            var inicioMesActual = new DateTime(hoy.Year, hoy.Month, 1);
+            var desde = inicioMesActual.AddMonths(-36);
+
+            // Ventas por mes de los últimos 3 años, sin el mes en curso (está incompleto)
+            var porMes = await _context.VentaDetalles
+                .Where(vd => vd.ProductoId == productoId
+                             && vd.Venta.Estado == EstadoVenta.Activa
+                             && vd.Venta.FechaCreacion >= desde
+                             && vd.Venta.FechaCreacion < inicioMesActual)
+                .GroupBy(vd => new { vd.Venta.FechaCreacion.Year, vd.Venta.FechaCreacion.Month })
+                .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(vd => vd.Cantidad) })
                 .ToListAsync();
 
-            // RN22: si no hay suficiente historial, indicarlo
-            if (historial.Count < 2)
-                return -1; // indica datos insuficientes
+            // RN22: sin historial suficiente
+            if (porMes.Count < MesesMinimos) return -1;
 
-            var datos = _mlContext.Data.LoadFromEnumerable(historial);
+            // Índice de mes = año * 12 + (mes - 1)
+            var indiceActual = hoy.Year * 12 + (hoy.Month - 1);
+            var primero = porMes.Min(x => x.Year * 12 + (x.Month - 1));
+            var ultimo = indiceActual - 1;
 
-            // Pipeline de entrenamiento con regresión lineal
-            var pipeline = _mlContext.Transforms
-                .Concatenate("Features", nameof(DatoVenta.Mes), nameof(DatoVenta.ProductoId))
+            // Todos los meses entre el primero y el último; los meses sin ventas cuentan como 0
+            var filas = new List<FilaMensual>();
+            for (var idx = primero; idx <= ultimo; idx++)
+            {
+                var anio = idx / 12;
+                var m = idx % 12 + 1;
+                var total = porMes.FirstOrDefault(x => x.Year == anio && x.Month == m)?.Total ?? 0;
+
+                filas.Add(new FilaMensual
+                {
+                    MesTexto = m.ToString(),
+                    Tendencia = (idx - primero) / 12f,
+                    Cantidad = total
+                });
+            }
+
+            // Si el modelo nunca vio el mes pedido, no puede estimarlo
+            if (!filas.Any(f => f.MesTexto == mes.ToString())) return -1;
+
+            // Próxima vez que ocurre el mes pedido (este año o el siguiente)
+            var indiceObjetivo = (indiceActual / 12) * 12 + (mes - 1);
+            if (indiceObjetivo < indiceActual) indiceObjetivo += 12;
+            var tendenciaObjetivo = (indiceObjetivo - primero) / 12f;
+
+            var datos = _mlContext.Data.LoadFromEnumerable(filas);
+
+            // Regresión (SDCA) con el mes codificado como categoría + tendencia
+            var pipeline = _mlContext.Transforms.Categorical
+                .OneHotEncoding("MesCodificado", nameof(FilaMensual.MesTexto))
+                .Append(_mlContext.Transforms.Concatenate("Features", "MesCodificado", nameof(FilaMensual.Tendencia)))
                 .Append(_mlContext.Regression.Trainers.Sdca(
-                    labelColumnName: nameof(DatoVenta.CantidadVendida),
-                    maximumNumberOfIterations: 100));
+                    labelColumnName: nameof(FilaMensual.Cantidad),
+                    featureColumnName: "Features",
+                    maximumNumberOfIterations: 1000));
 
             var modelo = pipeline.Fit(datos);
+            var motor = _mlContext.Model.CreatePredictionEngine<FilaMensual, PrediccionDemanda>(modelo);
 
-            // Predecir para el mes solicitado
-            var motor = _mlContext.Model.CreatePredictionEngine<DatoVenta, PrediccionDemanda>(modelo);
-
-            var prediccion = motor.Predict(new DatoVenta
+            var prediccion = motor.Predict(new FilaMensual
             {
-                Mes = mes,
-                ProductoId = productoId
+                MesTexto = mes.ToString(),
+                Tendencia = tendenciaObjetivo
             });
 
             return Math.Max(0, prediccion.CantidadPredicha);
@@ -73,22 +107,15 @@ namespace StockIQ.Infrastructure.Services
 
         public async Task<bool> AlertaQuiebreStock(int productoId)
         {
-            var producto = await _context.Productos
-                .Include(p => p.Proveedor)
-                .FirstOrDefaultAsync(p => p.Id == productoId);
-
+            var producto = await _context.Productos.FirstOrDefaultAsync(p => p.Id == productoId);
             if (producto == null) return false;
 
-            var mesActual = DateTime.UtcNow.Month;
-            var demandaPredicha = await PredecirDemanda(productoId, mesActual);
+            var demandaMes = await PredecirDemanda(productoId, DateTime.UtcNow.Month);
+            if (demandaMes < 0) return false;   // datos insuficientes
 
-            if (demandaPredicha < 0) return false; // datos insuficientes
-
-            // RN21: alerta si stock actual < demanda predicha durante el lead time
-            var diasLeadTime = producto.Proveedor.LeadTimeDias;
-            var demandaDuranteLeadTime = demandaPredicha / 30f * diasLeadTime;
-
-            return producto.StockActual < demandaDuranteLeadTime;
+            // Alerta si el stock no alcanza para la demanda prevista de los próximos días
+            var demandaHorizonte = demandaMes / 30f * HorizonteAlertaDias;
+            return producto.StockActual < demandaHorizonte;
         }
     }
 }

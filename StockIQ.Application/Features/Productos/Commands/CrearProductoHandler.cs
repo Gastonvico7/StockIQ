@@ -1,4 +1,5 @@
 ﻿using MediatR;
+using Microsoft.EntityFrameworkCore;
 using StockIQ.Application.Interfaces;
 using StockIQ.Domain.Entities;
 
@@ -15,6 +16,24 @@ namespace StockIQ.Application.Features.Productos.Commands
 
         public async Task<int> Handle(CrearProductoCommand request, CancellationToken cancellationToken)
         {
+            var proveedorId = request.ProveedorId;
+
+            // Si no se indica proveedor, se usa uno genérico (se crea la primera vez)
+            if (proveedorId == 0)
+            {
+                var sinProveedor = await _context.Proveedores
+                    .FirstOrDefaultAsync(p => p.Nombre == "Sin proveedor", cancellationToken);
+
+                if (sinProveedor == null)
+                {
+                    sinProveedor = new Proveedor { Nombre = "Sin proveedor" };
+                    _context.Proveedores.Add(sinProveedor);
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+
+                proveedorId = sinProveedor.Id;
+            }
+
             var producto = new Producto
             {
                 Codigo = request.Codigo,
@@ -25,7 +44,7 @@ namespace StockIQ.Application.Features.Productos.Commands
                 StockMinimo = request.StockMinimo,
                 StockMaximo = request.StockMaximo,
                 CategoriaId = request.CategoriaId,
-                ProveedorId = request.ProveedorId
+                ProveedorId = proveedorId
             };
 
             _context.Productos.Add(producto);

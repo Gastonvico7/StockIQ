@@ -1,49 +1,23 @@
 ﻿@page "/usuarios"
+@using System.ComponentModel.DataAnnotations
 @inject HttpClient Http
+@inject AuthService Auth
+@inject NavigationManager Nav
 
 <PageTitle>Usuarios — StockIQ</PageTitle>
 
-<h1>Gestión de Usuarios</h1>
+<h1>Usuarios</h1>
+<p class="text-muted">Creá cuentas para tu equipo con sus datos personales y asignales un rol.</p>
 
-<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
-    + Nuevo Usuario
-</button>
+<button class="btn btn-primary mb-3" @onclick="Nuevo">+ Nuevo usuario</button>
 
-@if (mostrarFormulario)
+@if (!string.IsNullOrEmpty(errorGeneral))
 {
-    <div class="card mb-4 p-3">
-        <h5>Nuevo Usuario</h5>
-        <div class="row">
-            <div class="col-md-4 mb-2">
-                <label>Email</label>
-                <input type="email" class="form-control" @bind="nuevo.Email" />
-            </div>
-            <div class="col-md-4 mb-2">
-                <label>Contraseña</label>
-                <input type="password" class="form-control" @bind="nuevo.Password" />
-            </div>
-            <div class="col-md-4 mb-2">
-                <label>Rol</label>
-                <select class="form-select" @bind="nuevo.Rol">
-                    <option value="Admin">Admin</option>
-                    <option value="Vendedor">Vendedor</option>
-                    <option value="Deposito">Depósito</option>
-                </select>
-            </div>
-        </div>
-        <div class="mt-2">
-            <button class="btn btn-success me-2" @onclick="Guardar">Crear Usuario</button>
-            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
-        </div>
-        @if (!string.IsNullOrEmpty(error))
-        {
-            <div class="alert alert-danger mt-2">@error</div>
-        }
-        @if (!string.IsNullOrEmpty(exito))
-        {
-            <div class="alert alert-success mt-2">@exito</div>
-        }
-    </div>
+    <div class="alert alert-danger">@errorGeneral</div>
+}
+@if (!string.IsNullOrEmpty(ok))
+{
+    <div class="alert alert-success">@ok</div>
 }
 
 @if (usuarios == null)
@@ -52,83 +26,562 @@
 }
 else
 {
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
-            <tr>
-                <th>Email</th>
-                <th>Rol</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var u in usuarios)
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-4">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Administradores</div>
+                <div style="@EstiloValor">@CantAdmins</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Empleados</div>
+                <div style="@EstiloValor">@CantEmpleados</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Datos incompletos</div>
+                <div style="@EstiloValor;@(Incompletos > 0 ? "color:#ffc107" : "")">@Incompletos</div>
+                @if (Incompletos > 0)
+                {
+                    <div class="small text-muted">Usuarios sin DNI: editalos para completarlos.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-md-6">
+            <input class="form-control" placeholder="Buscar por nombre, DNI o email..."
+                   @bind="Busqueda" @bind:event="oninput" />
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" @bind="RolFiltro">
+                <option value="">Todos los roles</option>
+                <option value="Admin">Admin</option>
+                <option value="Empleado">Empleado</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-secondary w-100" @onclick="LimpiarFiltros" title="Limpiar filtros">✕</button>
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="text-muted">No hay usuarios que coincidan con los filtros.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Apellido y nombre</th>
+                        <th>DNI</th>
+                        <th>Teléfono</th>
+                        <th>Domicilio</th>
+                        <th>Email</th>
+                        <th>Rol</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Visibles)
+                    {
+                        <tr>
+                            <td>@u.NombreCompleto</td>
+                            <td>@Vacio(u.Dni)</td>
+                            <td>@Vacio(u.Telefono)</td>
+                            <td>@Vacio(u.Domicilio)</td>
+                            <td>@u.Email</td>
+                            <td>
+                                @if (u.Rol == "Admin")
+                                {
+                                    <span class="badge bg-danger">Admin</span>
+                                }
+                                else if (u.Rol == "Empleado")
+                                {
+                                    <span class="badge bg-primary">Empleado</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@u.Rol</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                <button class="btn btn-sm btn-secondary me-1" @onclick="() => Editar(u)">Editar</button>
+                                @if (!EsPropio(u))
+                                {
+                                    <button class="btn btn-sm btn-danger" @onclick="() => aEliminar = u">Eliminar</button>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Tu cuenta</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">Mostrando @Desde–@Hasta de @Filtrados.Count usuarios</span>
+
+            @if (TotalPaginas > 1)
             {
-                <tr>
-                    <td>@u.Email</td>
-                    <td>
-                        @if (u.Rol == "Admin")
-                        {
-                            <span class="badge bg-danger">Admin</span>
-                        }
-                        else if (u.Rol == "Vendedor")
-                        {
-                            <span class="badge bg-primary">Vendedor</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-secondary">Depósito</span>
-                        }
-                    </td>
-                </tr>
+                <ul class="pagination mb-0">
+                    <li class="page-item @(PaginaActual == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual - 1">Anterior</button>
+                    </li>
+                    @for (var i = Inicio; i <= Fin; i++)
+                    {
+                        var n = i;
+                        <li class="page-item @(n == PaginaActual ? "active" : "")">
+                            <button class="page-link" @onclick="() => pagina = n">@n</button>
+                        </li>
+                    }
+                    <li class="page-item @(PaginaActual == TotalPaginas ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual + 1">Siguiente</button>
+                    </li>
+                </ul>
             }
-        </tbody>
-    </table>
+        </div>
+    }
+}
+
+@* ---------- Ventana: nuevo / editar usuario ---------- *@
+@if (mostrarModal)
+{
+    <div class="sq-backdrop" @onclick="Cerrar">
+        <div class="sq-modal" style="max-width:560px;max-height:90vh;overflow-y:auto" @onclick:stopPropagation="true">
+            <h4>@(Editando ? "Editar usuario" : "Nuevo usuario")</h4>
+            <div class="sq-sub">
+                @(Editando ? "Modificá los datos de " + editandoEmail + "."
+                            : "Datos de la persona que va a operar el sistema. Todos son obligatorios.")
+        </div>
+
+            <div class="row g-2">
+                <div class="col-md-6 sq-field">
+                    <label>Nombre</label>
+                    <input class="form-control @(ErrNombre == null ? "" : "sq-invalid")"
+                           @bind="form.Nombre" @bind:event="oninput" />
+                @if (ErrNombre != null)
+                    {
+                        <div class="sq-err">@ErrNombre</div>
+                    }
+                </div>
+                <div class="col-md-6 sq-field">
+                    <label>Apellido</label>
+                    <input class="form-control @(ErrApellido == null ? "" : "sq-invalid")"
+                           @bind="form.Apellido" @bind:event="oninput" />
+                    @if (ErrApellido != null)
+                    {
+                        <div class="sq-err">@ErrApellido</div>
+                    }
+                </div>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-md-6 sq-field">
+                    <label>DNI</label>
+                    <input class="form-control @(ErrDni == null ? "" : "sq-invalid")"
+                           @bind="form.Dni" @bind:event="oninput" placeholder="Solo números" />
+                    @if (ErrDni != null)
+                    {
+                        <div class="sq-err">@ErrDni</div>
+                    }
+                </div>
+                <div class="col-md-6 sq-field">
+                    <label>Teléfono</label>
+                    <input class="form-control @(ErrTelefono == null ? "" : "sq-invalid")"
+                           @bind="form.Telefono" @bind:event="oninput" placeholder="Ej: 3814123456" />
+                    @if (ErrTelefono != null)
+                    {
+                        <div class="sq-err">@ErrTelefono</div>
+                    }
+                </div>
+            </div>
+
+            <div class="sq-field">
+                <label>Domicilio</label>
+                <input class="form-control @(ErrDomicilio == null ? "" : "sq-invalid")"
+                       @bind="form.Domicilio" @bind:event="oninput" placeholder="Calle, número, ciudad" />
+                @if (ErrDomicilio != null)
+                {
+                    <div class="sq-err">@ErrDomicilio</div>
+                }
+            </div>
+
+            <div class="sq-field">
+                <label>Email</label>
+                <input type="email" class="form-control @(ErrEmail == null ? "" : "sq-invalid")"
+                       @bind="form.Email" @bind:event="oninput" placeholder="empleado@stockiq.com"
+                       disabled="@Editando" />
+                @if (ErrEmail != null)
+                {
+                    <div class="sq-err">@ErrEmail</div>
+                }
+                @if (Editando)
+                {
+                    <div class="sq-sub mt-1" style="margin-bottom:0">El email es el usuario de ingreso y no se puede cambiar.</div>
+                }
+            </div>
+
+            @if (!Editando)
+            {
+                <div class="sq-field">
+                    <label>Contraseña</label>
+                    <div class="d-flex gap-2">
+                        <input type="@(mostrarClave ? "text" : "password")"
+                               class="form-control @(ErrClave == null ? "" : "sq-invalid")"
+                               @bind="form.Password" @bind:event="oninput" />
+                        <button type="button" class="btn btn-secondary" @onclick="() => mostrarClave = !mostrarClave">
+                            @(mostrarClave ? "Ocultar" : "Mostrar")
+                        </button>
+                    </div>
+                    @if (ErrClave != null)
+                    {
+                        <div class="sq-err">@ErrClave</div>
+                    }
+                    <div class="sq-sub mt-1" style="margin-bottom:0">Mínimo 6 caracteres, con mayúscula, minúscula, número y símbolo.</div>
+                </div>
+            }
+
+            <div class="sq-field">
+                <label>Rol</label>
+                <select class="form-select" @bind="form.Rol" disabled="@EditandoPropio">
+                    <option value="Empleado">Empleado</option>
+                    <option value="Admin">Admin</option>
+                </select>
+                @if (EditandoPropio)
+                {
+                    <div class="sq-sub mt-1" style="margin-bottom:0">No podés cambiar tu propio rol.</div>
+                }
+            </div>
+
+            <div class="sq-sub">Los datos personales se usan solo para identificar al usuario y no se comparten con terceros (Ley 25.326).</div>
+
+            @if (!string.IsNullOrEmpty(errorModal))
+            {
+                <div class="alert alert-danger">@errorModal</div>
+            }
+
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="Cerrar">Cancelar</button>
+                <button class="btn btn-primary" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando..." : (Editando ? "Guardar cambios" : "Crear usuario"))
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ---------- Ventana: confirmar eliminación ---------- *@
+@if (aEliminar != null)
+{
+    <div class="sq-backdrop" @onclick="() => aEliminar = null">
+        <div class="sq-modal" style="max-width:440px" @onclick:stopPropagation="true">
+            <h4>Eliminar usuario</h4>
+            <div class="sq-sub">
+                ¿Seguro que querés eliminar a <b>@aEliminar.Email</b>? Ya no va a poder iniciar sesión.
+                Las ventas que registró se conservan.
+            </div>
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="() => aEliminar = null">Cancelar</button>
+                <button class="btn btn-danger" @onclick="ConfirmarEliminar">Sí, eliminar</button>
+            </div>
+        </div>
+    </div>
 }
 
 @code {
+    private const int TamanoPagina = 10;
+
     private List<UsuarioDto>? usuarios;
-    private bool mostrarFormulario = false;
-    private string? error;
-    private string? exito;
-    private NuevoUsuario nuevo = new();
+    private CrearUsuarioDto form = new();
+    private UsuarioDto? aEliminar;
+    private bool mostrarModal;
+    private bool mostrarClave;
+    private bool guardando;
+    private bool intentado;          // true después de apretar el botón guardar
+    private string? editandoEmail;   // null = creando un usuario nuevo
+
+    private string? errorGeneral;
+    private string? ok;
+    private string? errorModal;
+
+    private bool Editando => editandoEmail != null;
+    private bool EditandoPropio =>
+        Editando && string.Equals(editandoEmail, Auth.Email, StringComparison.OrdinalIgnoreCase);
+
+    // ----- Validaciones (se muestran mientras se escribe) -----
+    private string? ErrNombre =>
+        string.IsNullOrWhiteSpace(form.Nombre) ? (intentado ? "El nombre es obligatorio." : null) : null;
+
+    private string? ErrApellido =>
+        string.IsNullOrWhiteSpace(form.Apellido) ? (intentado ? "El apellido es obligatorio." : null) : null;
+
+    private string? ErrDni
+    {
+        get
+        {
+            var v = form.Dni ?? "";
+            if (string.IsNullOrWhiteSpace(v)) return intentado ? "El DNI es obligatorio." : null;
+            if (v.Any(c => !char.IsDigit(c) && c != '.' && c != ' '))
+                return "El DNI solo puede tener números.";
+            var n = v.Count(char.IsDigit);
+            if (n < 7 || n > 8) return $"El DNI debe tener 7 u 8 números (tiene {n}).";
+            return null;
+        }
+    }
+
+    private string? ErrTelefono
+    {
+        get
+        {
+            var v = form.Telefono ?? "";
+            if (string.IsNullOrWhiteSpace(v)) return intentado ? "El teléfono es obligatorio." : null;
+            if (v.Any(c => !char.IsDigit(c) && c != ' ' && c != '+' && c != '-' && c != '(' && c != ')'))
+                return "El teléfono solo puede tener números, espacios, + y -.";
+            var n = v.Count(char.IsDigit);
+            if (n < 8 || n > 15) return $"El teléfono debe tener entre 8 y 15 números (tiene {n}).";
+            return null;
+        }
+    }
+
+    private string? ErrDomicilio =>
+        string.IsNullOrWhiteSpace(form.Domicilio) ? (intentado ? "El domicilio es obligatorio." : null) : null;
+
+    private string? ErrEmail
+    {
+        get
+        {
+            if (Editando) return null;
+            var v = (form.Email ?? "").Trim();
+            if (v.Length == 0) return intentado ? "El email es obligatorio." : null;
+            if (!new EmailAddressAttribute().IsValid(v) || !v.Contains('.'))
+                return "Ingresá un email válido (ej: nombre@dominio.com).";
+            return null;
+        }
+    }
+
+    private string? ErrClave
+    {
+        get
+        {
+            if (Editando) return null;
+            var v = form.Password ?? "";
+            if (v.Length == 0) return intentado ? "La contraseña es obligatoria." : null;
+            var faltan = new List<string>();
+            if (v.Length < 6) faltan.Add("6 caracteres como mínimo");
+            if (!v.Any(char.IsUpper)) faltan.Add("una mayúscula");
+            if (!v.Any(char.IsLower)) faltan.Add("una minúscula");
+            if (!v.Any(char.IsDigit)) faltan.Add("un número");
+            if (v.All(char.IsLetterOrDigit)) faltan.Add("un símbolo");
+            return faltan.Count == 0 ? null : "Falta: " + string.Join(", ", faltan) + ".";
+        }
+    }
+
+    private bool HayErrores =>
+        ErrNombre != null || ErrApellido != null || ErrDni != null || ErrTelefono != null ||
+        ErrDomicilio != null || ErrEmail != null || ErrClave != null;
+
+    // ----- Tarjetas de resumen -----
+    private const string EstiloTarjeta = "background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;";
+    private const string EstiloValor = "font-size:24px;font-weight:700;color:#fff;";
+
+    private int CantAdmins => (usuarios ?? new()).Count(u => u.Rol == "Admin");
+    private int CantEmpleados => (usuarios ?? new()).Count(u => u.Rol == "Empleado");
+    private int Incompletos => (usuarios ?? new()).Count(u => string.IsNullOrWhiteSpace(u.Dni));
+
+    // ----- Filtros y paginado -----
+    private int pagina = 1;
+    private string busqueda = string.Empty;
+    private string rolFiltro = string.Empty;
+
+    private string Busqueda { get => busqueda; set { busqueda = value; pagina = 1; } }
+    private string RolFiltro { get => rolFiltro; set { rolFiltro = value; pagina = 1; } }
+
+    private static string Vacio(string s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+
+    private bool EsPropio(UsuarioDto u) =>
+        string.Equals(u.Email, Auth.Email, StringComparison.OrdinalIgnoreCase);
+
+    // Admins primero, después por apellido
+    private List<UsuarioDto> Filtrados =>
+        (usuarios ?? new())
+            .Where(u => string.IsNullOrWhiteSpace(busqueda)
+                        || u.Email.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || u.Nombre.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || u.Apellido.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || u.Dni.Contains(busqueda))
+            .Where(u => string.IsNullOrEmpty(rolFiltro) || u.Rol == rolFiltro)
+            .OrderBy(u => u.Rol == "Admin" ? 0 : 1)
+            .ThenBy(u => u.Apellido)
+            .ThenBy(u => u.Email)
+            .ToList();
+
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(Filtrados.Count / (double)TamanoPagina));
+    private int PaginaActual => Math.Min(pagina, TotalPaginas);
+    private List<UsuarioDto> Visibles => Filtrados.Skip((PaginaActual - 1) * TamanoPagina).Take(TamanoPagina).ToList();
+    private int Desde => Filtrados.Count == 0 ? 0 : (PaginaActual - 1) * TamanoPagina + 1;
+    private int Hasta => (PaginaActual - 1) * TamanoPagina + Visibles.Count;
+    private int Inicio => Math.Max(1, Math.Min(PaginaActual - 2, TotalPaginas - 4));
+    private int Fin => Math.Min(TotalPaginas, Inicio + 4);
+
+    private void LimpiarFiltros()
+    {
+        busqueda = rolFiltro = string.Empty;
+        pagina = 1;
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Auth.EsAdmin)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
         await Cargar();
     }
 
     private async Task Cargar()
     {
-        usuarios = await Http.GetFromJsonAsync<List<UsuarioDto>>("api/Usuarios");
+        try
+        {
+            usuarios = await Http.GetFromJsonAsync<List<UsuarioDto>>("api/Usuarios") ?? new();
+        }
+        catch
+        {
+            usuarios = new();
+            errorGeneral = "No se pudo cargar la lista de usuarios.";
+        }
     }
+
+    private void Nuevo()
+    {
+        form = new();
+        editandoEmail = null;
+        intentado = false;
+        errorModal = null;
+        mostrarClave = false;
+        ok = null;
+        mostrarModal = true;
+    }
+
+    private void Editar(UsuarioDto u)
+    {
+        form = new CrearUsuarioDto
+        {
+            Nombre = u.Nombre,
+            Apellido = u.Apellido,
+            Dni = u.Dni,
+            Telefono = u.Telefono,
+            Domicilio = u.Domicilio,
+            Email = u.Email,
+            Rol = u.Rol == "Admin" ? "Admin" : "Empleado"
+        };
+        editandoEmail = u.Email;
+        intentado = true;   // en un usuario existente se muestran de entrada los campos que faltan
+        errorModal = null;
+        ok = null;
+        mostrarModal = true;
+    }
+
+    private void Cerrar() => mostrarModal = false;
 
     private async Task Guardar()
     {
-        error = null;
-        exito = null;
-        var response = await Http.PostAsJsonAsync("api/Usuarios", nuevo);
-        if (response.IsSuccessStatusCode)
+        intentado = true;
+        errorModal = null;
+        if (HayErrores) return;
+
+        guardando = true;
+        try
         {
-            exito = $"Usuario {nuevo.Email} creado correctamente con rol {nuevo.Rol}.";
-            nuevo = new();
-            await Cargar();
+            HttpResponseMessage resp;
+            if (Editando)
+                resp = await Http.PutAsJsonAsync($"api/Usuarios?email={Uri.EscapeDataString(editandoEmail!)}", form);
+            else
+                resp = await Http.PostAsJsonAsync("api/Usuarios", form);
+
+            if (resp.IsSuccessStatusCode)
+            {
+                mostrarModal = false;
+                errorGeneral = null;
+                ok = Editando ? "Usuario actualizado correctamente." : "Usuario creado correctamente.";
+                await Cargar();
+            }
+            else
+            {
+                var texto = await resp.Content.ReadAsStringAsync();
+                errorModal = string.IsNullOrWhiteSpace(texto)
+                    ? (Editando ? "No se pudo actualizar el usuario." : "No se pudo crear el usuario.")
+                    : texto;
+            }
         }
-        else
+        catch
         {
-            var msg = await response.Content.ReadAsStringAsync();
-            error = msg;
+            errorModal = "No se pudo conectar con el servidor.";
         }
+        guardando = false;
+    }
+
+    private async Task ConfirmarEliminar()
+    {
+        if (aEliminar == null) return;
+        var email = aEliminar.Email;
+        aEliminar = null;
+        ok = errorGeneral = null;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/Usuarios?email={Uri.EscapeDataString(email)}");
+            if (resp.IsSuccessStatusCode)
+            {
+                ok = $"Se eliminó el usuario {email}.";
+            }
+            else
+            {
+                var texto = await resp.Content.ReadAsStringAsync();
+                errorGeneral = string.IsNullOrWhiteSpace(texto) ? "No se pudo eliminar el usuario." : texto;
+            }
+        }
+        catch
+        {
+            errorGeneral = "No se pudo conectar con el servidor.";
+        }
+        await Cargar();
     }
 
     public class UsuarioDto
     {
         public string Email { get; set; } = string.Empty;
         public string Rol { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public string Apellido { get; set; } = string.Empty;
+        public string Dni { get; set; } = string.Empty;
+        public string Telefono { get; set; } = string.Empty;
+        public string Domicilio { get; set; } = string.Empty;
+
+        public string NombreCompleto =>
+            string.IsNullOrWhiteSpace(Apellido) && string.IsNullOrWhiteSpace(Nombre)
+                ? "—"
+                : $"{Apellido}, {Nombre}";
     }
 
-    public class NuevoUsuario
+    public class CrearUsuarioDto
     {
+        public string Nombre { get; set; } = string.Empty;
+        public string Apellido { get; set; } = string.Empty;
+        public string Dni { get; set; } = string.Empty;
+        public string Telefono { get; set; } = string.Empty;
+        public string Domicilio { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
-        public string Rol { get; set; } = "Vendedor";
+        public string Rol { get; set; } = "Empleado";
     }
 }

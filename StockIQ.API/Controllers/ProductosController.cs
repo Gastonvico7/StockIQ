@@ -19,9 +19,9 @@ namespace StockIQ.API.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] bool incluirInactivos = false)
         {
-            var result = await _mediator.Send(new GetProductosQuery());
+            var result = await _mediator.Send(new GetProductosQuery { IncluirInactivos = incluirInactivos });
             return Ok(result);
         }
 
@@ -41,6 +41,14 @@ namespace StockIQ.API.Controllers
             return NoContent();
         }
 
+        [HttpPut("{id}/activar")]
+        public async Task<IActionResult> Activar(int id)
+        {
+            var result = await _mediator.Send(new ActivarProductoCommand { Id = id });
+            if (!result) return NotFound();
+            return NoContent();
+        }
+
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
@@ -50,4 +58,3 @@ namespace StockIQ.API.Controllers
         }
     }
 }
-

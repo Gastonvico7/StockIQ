@@ -33,6 +33,7 @@ namespace StockIQ.Application.Features.Ventas.Queries
                     Id = v.Id,
                     ClienteNombre = v.ClienteNombre,
                     Estado = v.Estado.ToString(),
+                    Canal = v.Canal.ToString(),
                     Total = v.Total,
                     UsuarioVendedor = v.UsuarioVendedor,
                     FechaCreacion = v.FechaCreacion,

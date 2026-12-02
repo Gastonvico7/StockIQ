@@ -27,8 +27,7 @@ namespace StockIQ.Application.Features.Productos.Commands
             RuleFor(x => x.CategoriaId)
                 .GreaterThan(0).WithMessage("Debe seleccionar una categoría.");
 
-            RuleFor(x => x.ProveedorId)
-                .GreaterThan(0).WithMessage("Debe seleccionar un proveedor.");
+            // El proveedor es opcional: si no se indica, el handler usa "Sin proveedor"
         }
     }
 }

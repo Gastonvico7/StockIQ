@@ -4,6 +4,7 @@ namespace StockIQ.Application.Features.Productos.Queries
 {
     public class GetProductosQuery : IRequest<List<ProductoDto>>
     {
+        public bool IncluirInactivos { get; set; } = false;
     }
 
     public class ProductoDto
@@ -19,5 +20,7 @@ namespace StockIQ.Application.Features.Productos.Queries
         public string CategoriaNombre { get; set; } = string.Empty;
         public string ProveedorNombre { get; set; } = string.Empty;
         public bool Activo { get; set; }
+        public int CategoriaId { get; set; }
+        public int ProveedorId { get; set; }
     }
 }

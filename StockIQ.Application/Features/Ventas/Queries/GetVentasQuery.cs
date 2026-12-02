@@ -13,6 +13,7 @@ namespace StockIQ.Application.Features.Ventas.Queries
         public int Id { get; set; }
         public string? ClienteNombre { get; set; }
         public string Estado { get; set; } = string.Empty;
+        public string Canal { get; set; } = "Mostrador";
         public decimal Total { get; set; }
         public string UsuarioVendedor { get; set; } = string.Empty;
         public DateTime FechaCreacion { get; set; }

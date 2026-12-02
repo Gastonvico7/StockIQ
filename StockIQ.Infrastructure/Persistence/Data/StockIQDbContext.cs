@@ -6,7 +6,7 @@ using StockIQ.Application.Interfaces;
 
 namespace StockIQ.Infrastructure.Persistence.Data
 {
-    public class StockIQDbContext : IdentityDbContext , IStockIQDbContext
+    public class StockIQDbContext : IdentityDbContext, IStockIQDbContext
     {
         public StockIQDbContext(DbContextOptions<StockIQDbContext> options)
             : base(options) { }
@@ -19,6 +19,7 @@ namespace StockIQ.Infrastructure.Persistence.Data
         public DbSet<VentaDetalle> VentaDetalles { get; set; }
         public DbSet<Pedido> Pedidos { get; set; }
         public DbSet<PedidoDetalle> PedidoDetalles { get; set; }
+        public DbSet<PerfilUsuario> PerfilesUsuario { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -111,11 +112,20 @@ namespace StockIQ.Infrastructure.Persistence.Data
                       .HasForeignKey(pd => pd.ProductoId)
                       .OnDelete(DeleteBehavior.Restrict);
             });
+
+            // PerfilUsuario (datos personales del usuario del sistema)
+            modelBuilder.Entity<PerfilUsuario>(entity =>
+            {
+                entity.HasKey(p => p.Id);
+                entity.Property(p => p.UserId).IsRequired().HasMaxLength(450);
+                entity.Property(p => p.Nombre).IsRequired().HasMaxLength(100);
+                entity.Property(p => p.Apellido).IsRequired().HasMaxLength(100);
+                entity.Property(p => p.Dni).IsRequired().HasMaxLength(10);
+                entity.Property(p => p.Telefono).IsRequired().HasMaxLength(30);
+                entity.Property(p => p.Domicilio).IsRequired().HasMaxLength(200);
+                entity.HasIndex(p => p.UserId).IsUnique();
+                entity.HasIndex(p => p.Dni).IsUnique();
+            });
         }
     }
 }
-
-
-
-    
-

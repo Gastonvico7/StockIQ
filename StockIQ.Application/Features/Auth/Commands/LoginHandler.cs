@@ -30,7 +30,7 @@ namespace StockIQ.Application.Features.Auth.Commands
                 throw new Exception("Credenciales inválidas.");
 
             var roles = await _userManager.GetRolesAsync(user);
-            var rol = roles.FirstOrDefault() ?? "Vendedor";
+            var rol = roles.FirstOrDefault() ?? "Empleado";
 
             var claims = new[]
             {

@@ -1,0 +1,287 @@
+﻿/* StockIQ · tema oscuro global (igual al dashboard) */
+html, body {
+    background: #0f172a;
+    color: #e5e7eb;
+    font-family: Inter, system-ui, sans-serif;
+}
+
+.page, main {
+    background: #0f172a !important;
+    color: #e5e7eb;
+}
+
+    main .top-row {
+        background: #0b1020 !important;
+        border-bottom: 1px solid #222d4b !important;
+    }
+
+        main .top-row a, main .top-row .btn-link {
+            color: #a5b0c5;
+        }
+
+article.content {
+    padding-top: 24px;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    color: #fff;
+}
+
+a {
+    color: #22d3ee;
+}
+
+    a:hover {
+        color: #67e8f9;
+    }
+
+hr {
+    border-color: #222d4b;
+    opacity: 1;
+}
+
+.text-muted {
+    color: #a5b0c5 !important;
+}
+
+/* Tarjetas y listas */
+.card {
+    background: #151d33;
+    border: 1px solid #222d4b;
+    border-radius: 16px;
+    color: #e5e7eb;
+}
+
+.card-header, .card-footer {
+    background: transparent;
+    border-color: #222d4b;
+}
+
+.list-group-item {
+    background: #151d33;
+    border-color: #222d4b;
+    color: #e5e7eb;
+}
+
+/* Tablas */
+.table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #e5e7eb;
+    --bs-table-border-color: #222d4b;
+    --bs-table-striped-bg: #111a30;
+    --bs-table-striped-color: #e5e7eb;
+    --bs-table-hover-bg: #1b2542;
+    --bs-table-hover-color: #fff;
+}
+
+    .table > thead, .table-dark {
+        --bs-table-bg: #0b1020;
+        --bs-table-color: #a5b0c5;
+        --bs-table-border-color: #222d4b;
+    }
+
+    .table > tbody > tr > td,
+    .table > tbody > tr > th {
+        color: #e5e7eb;
+    }
+
+.table-striped > tbody > tr:nth-of-type(odd) > * {
+    color: #e5e7eb !important;
+}
+
+/* Formularios */
+.form-label, label {
+    color: #a5b0c5;
+}
+
+.form-control, .form-select {
+    background-color: #0b1020;
+    color: #e5e7eb;
+    border: 1px solid #33405f;
+    border-radius: 10px;
+}
+
+    .form-control:focus, .form-select:focus {
+        background-color: #0b1020;
+        color: #fff;
+        border-color: #22d3ee;
+        box-shadow: 0 0 0 .2rem rgba(34,211,238,.2);
+    }
+
+    .form-control::placeholder {
+        color: #6b7794;
+    }
+
+    .form-control:disabled, .form-select:disabled {
+        background-color: #111a30;
+        color: #6b7794;
+    }
+
+.validation-message, .text-danger {
+    color: #f87171 !important;
+}
+
+.form-check-input {
+    background-color: #0b1020;
+    border-color: #33405f;
+}
+
+    .form-check-input:checked {
+        background-color: #22d3ee;
+        border-color: #22d3ee;
+    }
+
+/* Botones */
+.btn {
+    border-radius: 10px;
+    font-weight: 500;
+}
+
+.btn-primary {
+    background: #22d3ee;
+    border-color: #22d3ee;
+    color: #0b1020;
+    font-weight: 600;
+}
+
+    .btn-primary:hover, .btn-primary:focus {
+        background: #67e8f9;
+        border-color: #67e8f9;
+        color: #0b1020;
+    }
+
+.btn-secondary, .btn-outline-secondary {
+    background: transparent;
+    border: 1px solid #33405f;
+    color: #e5e7eb;
+}
+
+    .btn-secondary:hover, .btn-outline-secondary:hover {
+        background: #1b2542;
+        border-color: #33405f;
+        color: #fff;
+    }
+
+.btn-link {
+    color: #22d3ee;
+}
+
+/* Modales y alertas */
+.modal-content {
+    background: #151d33;
+    color: #e5e7eb;
+    border: 1px solid #222d4b;
+    border-radius: 16px;
+}
+
+.modal-header, .modal-footer {
+    border-color: #222d4b;
+}
+
+.btn-close {
+    filter: invert(1) grayscale(1);
+}
+
+.alert {
+    border-radius: 12px;
+    border: 1px solid transparent;
+}
+
+.alert-danger {
+    background: #4c1d1d;
+    color: #fca5a5;
+    border-color: #7f1d1d;
+}
+
+.alert-success {
+    background: #12372a;
+    color: #86efac;
+    border-color: #166534;
+}
+
+.alert-warning {
+    background: #4a3410;
+    color: #fcd34d;
+    border-color: #854d0e;
+}
+
+.alert-info {
+    background: #0c2f3a;
+    color: #67e8f9;
+    border-color: #155e75;
+}
+
+/* Paginación */
+.page-link {
+    background: #151d33;
+    border-color: #222d4b;
+    color: #e5e7eb;
+}
+
+.page-item.active .page-link {
+    background: #22d3ee;
+    border-color: #22d3ee;
+    color: #0b1020;
+}
+
+.page-item.disabled .page-link {
+    background: #0f172a;
+    color: #6b7794;
+}
+
+/* Ventanas flotantes (modales de StockIQ) */
+.sq-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2,6,23,.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    padding: 16px;
+}
+
+.sq-modal {
+    background: #151d33;
+    border: 1px solid #222d4b;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow: auto;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    color: #e5e7eb;
+}
+
+    .sq-modal h4 {
+        margin: 0 0 4px;
+        color: #fff;
+    }
+
+.sq-sub {
+    color: #a5b0c5;
+    font-size: 14px;
+    margin-bottom: 18px;
+}
+
+.sq-field {
+    margin-bottom: 14px;
+}
+
+.sq-err {
+    color: #f87171;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.sq-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.form-control.sq-invalid, .form-select.sq-invalid {
+    border-color: #f87171;
+}

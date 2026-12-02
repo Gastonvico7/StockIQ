@@ -1,0 +1,396 @@
+﻿@page "/reportes"
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<PageTitle>Reportes — StockIQ</PageTitle>
+
+@if (Auth.EsAdmin)
+{
+    <h1>Reportes</h1>
+    <p class="text-muted">Elegí qué información querés y descargala en Excel. Solo se exporta lo que filtrás.</p>
+
+    @if (!string.IsNullOrEmpty(errorDescarga))
+    {
+        <div class="alert alert-danger">@errorDescarga</div>
+    }
+
+    <div class="row g-3 mt-2">
+        @* ---------- Inventario ---------- *@
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Inventario</h5>
+                    <p class="text-muted">Productos con su stock, mínimo, nivel y valor.</p>
+
+                    <div class="mb-2">
+                        <label class="form-label">Categoría</label>
+                        <select class="form-select" @bind="invCategoriaId" @bind:after="ContarInventario">
+                            <option value="0">Todas las categorías</option>
+                            @foreach (var c in categorias)
+                            {
+                                <option value="@c.Id">@c.Nombre@(c.Activo ? "" : " (inactiva)")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label">Nivel de stock</label>
+                            <select class="form-select" @bind="invNivel" @bind:after="ContarInventario">
+                                <option value="">Todos</option>
+                                <option value="Critico">Solo críticos</option>
+                                <option value="Normal">Normal</option>
+                                <option value="Alto">Alto</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Productos</label>
+                            <select class="form-select" @bind="invEstado" @bind:after="ContarInventario">
+                                <option value="Activo">Activos</option>
+                                <option value="Inactivo">Inactivos</option>
+                                <option value="">Todos</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <p class="mt-3 mb-2">
+                        @if (invCantidad == null)
+                        {
+                            <span class="text-muted">Calculando...</span>
+                        }
+                        else if (invCantidad == 0)
+                        {
+                            <span class="text-warning">No hay productos con esos filtros.</span>
+                        }
+                        else
+                        {
+                            <span>Se van a exportar <b>@invCantidad</b> productos.</span>
+                        }
+                    </p>
+
+                    <button class="btn btn-primary" disabled="@(invCantidad == null || invCantidad == 0 || descargando)"
+                            @onclick="DescargarInventario">
+                        @(descargando ? "Descargando..." : "Descargar Excel")
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @* ---------- Ventas ---------- *@
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Ventas</h5>
+                    <p class="text-muted">Ventas del período elegido, con el detalle por producto.</p>
+
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => Periodo(0)">Hoy</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => Periodo(6)">Últimos 7 días</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="PeriodoMes">Este mes</button>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label">Desde</label>
+                            <input type="date" class="form-control" @bind="vDesde" @bind:after="ContarVentas" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Hasta</label>
+                            <input type="date" class="form-control" @bind="vHasta" @bind:after="ContarVentas" />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label">Estado</label>
+                            <select class="form-select" @bind="vEstado" @bind:after="ContarVentas">
+                                <option value="Activa">Activas</option>
+                                <option value="Anulada">Anuladas</option>
+                                <option value="">Todas</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Canal</label>
+                            <select class="form-select" @bind="vCanal" @bind:after="ContarVentas">
+                                <option value="">Todos los canales</option>
+                                <option value="Mostrador">Mostrador</option>
+                                <option value="TiendaNube">Tienda Nube</option>
+                                <option value="Empretienda">Empretienda</option>
+                                <option value="MercadoLibre">MercadoLibre</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    @if (RangoInvalido)
+                    {
+                        <p class="text-warning mt-3 mb-2">La fecha "Desde" no puede ser posterior a "Hasta".</p>
+                    }
+                    else
+                    {
+                        <p class="mt-3 mb-2">
+                            @if (vCantidad == null)
+                            {
+                                <span class="text-muted">Calculando...</span>
+                            }
+                            else if (vCantidad == 0)
+                            {
+                                <span class="text-warning">No hay ventas con esos filtros.</span>
+                            }
+                            else
+                            {
+                                <span>Se van a exportar <b>@vCantidad</b> ventas.</span>
+                            }
+                        </p>
+                    }
+
+                    <button class="btn btn-primary" disabled="@(RangoInvalido || vCantidad == null || vCantidad == 0 || descargando)"
+                            @onclick="DescargarVentas">
+                        @(descargando ? "Descargando..." : "Descargar Excel")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3 class="mt-5">Datos de demostración</h3>
+    <div class="card mt-2">
+        <div class="card-body">
+            <p class="text-muted">
+                Genera 2 años de ventas simuladas, con tendencia y picos en fechas clave (Hot Sale, Black Friday, Navidad),
+                para entrenar y mostrar la predicción. Quedan marcadas con el cliente <b>Demo</b> y no descuentan stock.
+            </p>
+
+            <p>Ventas de demostración cargadas: <b>@ventasDemo</b></p>
+
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="ajustar" @bind="ajustarStock" />
+                <label class="form-check-label" for="ajustar">
+                    Ajustar el stock y los mínimos/máximos de los productos al ritmo de venta simulado
+                </label>
+            </div>
+
+            @if (!string.IsNullOrEmpty(mensajeDemo))
+            {
+                <div class="alert alert-success">@mensajeDemo</div>
+            }
+            @if (!string.IsNullOrEmpty(errorDemo))
+            {
+                <div class="alert alert-danger">@errorDemo</div>
+            }
+
+            <button class="btn btn-primary me-2" @onclick="CargarDemo" disabled="@ocupado">
+                @(ocupado ? "Trabajando..." : "Cargar datos de demostración")
+            </button>
+            <button class="btn btn-secondary" @onclick="BorrarDemo" disabled="@(ocupado || ventasDemo == 0)">
+                Borrar datos de demostración
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private string? errorDescarga;
+    private bool descargando;
+
+    private List<CategoriaDto> categorias = new();
+
+    // Inventario: por defecto, productos activos
+    private int invCategoriaId;
+    private string invNivel = string.Empty;
+    private string invEstado = "Activo";
+    private int? invCantidad;
+
+    // Ventas: por defecto, hoy y solo activas
+    private DateTime vDesde = DateTime.UtcNow.Date;
+    private DateTime vHasta = DateTime.UtcNow.Date;
+    private string vEstado = "Activa";
+    private string vCanal = string.Empty;
+    private int? vCantidad;
+
+    private int ventasDemo;
+    private bool ajustarStock = true;
+    private bool ocupado;
+    private string? mensajeDemo;
+    private string? errorDemo;
+
+    private bool RangoInvalido => vDesde.Date > vHasta.Date;
+
+    private string UrlInventario(string accion) =>
+        $"api/Reportes/inventario/{accion}?categoriaId={invCategoriaId}" +
+        $"&nivel={Uri.EscapeDataString(invNivel)}&estado={Uri.EscapeDataString(invEstado)}";
+
+    private string UrlVentas(string accion) =>
+        $"api/Reportes/ventas/{accion}?desde={vDesde:yyyy-MM-dd}&hasta={vHasta:yyyy-MM-dd}" +
+        $"&estado={Uri.EscapeDataString(vEstado)}&canal={Uri.EscapeDataString(vCanal)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.EsAdmin)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
+
+        try
+        {
+            categorias = await Http.GetFromJsonAsync<List<CategoriaDto>>("api/Categorias?incluirInactivos=true") ?? new();
+        }
+        catch { }
+
+        await ActualizarEstado();
+        await ContarInventario();
+        await ContarVentas();
+    }
+
+    private async Task ContarInventario()
+    {
+        invCantidad = null;
+        try
+        {
+            invCantidad = await Http.GetFromJsonAsync<int>(UrlInventario("cantidad"));
+        }
+        catch
+        {
+            invCantidad = 0;
+            errorDescarga = "No se pudo calcular la cantidad de productos.";
+        }
+    }
+
+    private async Task ContarVentas()
+    {
+        if (RangoInvalido) { vCantidad = null; return; }
+
+        vCantidad = null;
+        try
+        {
+            vCantidad = await Http.GetFromJsonAsync<int>(UrlVentas("cantidad"));
+        }
+        catch
+        {
+            vCantidad = 0;
+            errorDescarga = "No se pudo calcular la cantidad de ventas.";
+        }
+    }
+
+    private async Task Periodo(int diasAtras)
+    {
+        vHasta = DateTime.UtcNow.Date;
+        vDesde = vHasta.AddDays(-diasAtras);
+        await ContarVentas();
+    }
+
+    private async Task PeriodoMes()
+    {
+        vHasta = DateTime.UtcNow.Date;
+        vDesde = new DateTime(vHasta.Year, vHasta.Month, 1);
+        await ContarVentas();
+    }
+
+    private async Task DescargarInventario() =>
+        await Descargar(UrlInventario("excel"), "StockIQ_Inventario.xlsx");
+
+    private async Task DescargarVentas() =>
+        await Descargar(UrlVentas("excel"), "StockIQ_Ventas.xlsx");
+
+    private async Task ActualizarEstado()
+    {
+        try
+        {
+            var r = await Http.GetFromJsonAsync<EstadoDemo>("api/Demo/estado");
+            ventasDemo = r?.VentasDemo ?? 0;
+        }
+        catch { }
+    }
+
+    private async Task Descargar(string ruta, string nombre)
+    {
+        errorDescarga = null;
+        descargando = true;
+        try
+        {
+            var resp = await Http.GetAsync(ruta);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var texto = await resp.Content.ReadAsStringAsync();
+                errorDescarga = string.IsNullOrWhiteSpace(texto) || texto.Length > 200
+                    ? "No se pudo descargar el archivo."
+                    : texto;
+            }
+            else
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                await JS.InvokeVoidAsync("descargarArchivo", nombre, Convert.ToBase64String(bytes));
+            }
+        }
+        catch
+        {
+            errorDescarga = "No se pudo conectar con el servidor.";
+        }
+        descargando = false;
+    }
+
+    private async Task CargarDemo()
+    {
+        ocupado = true;
+        mensajeDemo = errorDemo = null;
+        try
+        {
+            var url = $"api/Demo/cargar?ajustarStock={(ajustarStock ? "true" : "false")}";
+            var resp = await Http.PostAsync(url, null);
+            if (resp.IsSuccessStatusCode)
+            {
+                var r = await resp.Content.ReadFromJsonAsync<ResultadoDemo>();
+                mensajeDemo = $"Listo: se cargaron {r?.Ventas} ventas de {r?.Productos} productos. " +
+                              "Entrá a Predicción y tocá Recalcular.";
+            }
+            else
+            {
+                var texto = await resp.Content.ReadAsStringAsync();
+                errorDemo = string.IsNullOrWhiteSpace(texto) ? "No se pudieron cargar los datos." : texto;
+            }
+        }
+        catch
+        {
+            errorDemo = "No se pudo conectar con el servidor.";
+        }
+        ocupado = false;
+        await ActualizarEstado();
+        await ContarVentas();
+    }
+
+    private async Task BorrarDemo()
+    {
+        ocupado = true;
+        mensajeDemo = errorDemo = null;
+        try
+        {
+            var resp = await Http.DeleteAsync("api/Demo/borrar");
+            if (resp.IsSuccessStatusCode)
+                mensajeDemo = "Se borraron los datos de demostración. El stock de los productos no se restaura.";
+            else
+                errorDemo = "No se pudieron borrar los datos.";
+        }
+        catch
+        {
+            errorDemo = "No se pudo conectar con el servidor.";
+        }
+        ocupado = false;
+        await ActualizarEstado();
+        await ContarVentas();
+    }
+
+    private class EstadoDemo { public int VentasDemo { get; set; } }
+
+    private class ResultadoDemo
+    {
+        public int Ventas { get; set; }
+        public int Productos { get; set; }
+    }
+
+    private class CategoriaDto
+    {
+        public int Id { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public bool Activo { get; set; } = true;
+    }
+}

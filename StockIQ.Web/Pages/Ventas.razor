@@ -1,60 +1,33 @@
 ﻿@page "/ventas"
 @inject HttpClient Http
+@inject AuthService Auth
 
 <PageTitle>Ventas — StockIQ</PageTitle>
 
 <h1>Ventas</h1>
 
-<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
-    + Nueva Venta
-</button>
+<button class="btn btn-primary mb-3" @onclick="Nueva">+ Nueva venta</button>
 
-@if (mostrarFormulario)
+@if (!string.IsNullOrEmpty(errorGeneral))
 {
-    <div class="card mb-4 p-3">
-        <h5>Nueva Venta</h5>
-        <div class="row">
-            <div class="col-md-4 mb-2">
-                <label>Cliente (opcional)</label>
-                <input class="form-control" @bind="nuevo.ClienteNombre" />
-            </div>
-            <div class="col-md-4 mb-2">
-                <label>Vendedor</label>
-                <input class="form-control" @bind="nuevo.UsuarioVendedor" />
-            </div>
-        </div>
-        <h6 class="mt-3">Productos</h6>
-        @foreach (var detalle in nuevo.Detalles)
-        {
-            <div class="row mb-2">
-                <div class="col-md-6">
-                    <select class="form-select" @bind="detalle.ProductoId">
-                        <option value="0">Seleccioná un producto...</option>
-                        @foreach (var p in productos)
-                        {
-                            <option value="@p.Id">@p.Nombre (Stock: @p.StockActual)</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <input type="number" class="form-control" placeholder="Cantidad" @bind="detalle.Cantidad" />
-                </div>
-                <div class="col-md-3">
-                    <button class="btn btn-sm btn-danger" @onclick="() => nuevo.Detalles.Remove(detalle)">Quitar</button>
-                </div>
-            </div>
-        }
-        <button class="btn btn-sm btn-secondary mt-2" @onclick="AgregarDetalle">+ Agregar producto</button>
-        <div class="mt-3">
-            <button class="btn btn-success me-2" @onclick="Guardar">Confirmar Venta</button>
-            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
-        </div>
-        @if (!string.IsNullOrEmpty(error))
-        {
-            <div class="alert alert-danger mt-2">@error</div>
-        }
-    </div>
+    <div class="alert alert-danger">@errorGeneral</div>
 }
+
+@* ---------- Período: por defecto se muestran las ventas de hoy ---------- *@
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    @foreach (var (clave, texto) in Periodos)
+    {
+        <button class="btn btn-sm @(periodo == clave ? "btn-primary" : "btn-outline-secondary")"
+                @onclick="() => CambiarPeriodo(clave)">
+            @texto
+        </button>
+    }
+    <span class="text-muted ms-2">o elegí fechas:</span>
+    <input type="date" class="form-control form-control-sm" style="width:auto" title="Desde"
+           value="@(fechaDesde?.ToString("yyyy-MM-dd"))" @onchange="OnDesde" />
+    <input type="date" class="form-control form-control-sm" style="width:auto" title="Hasta"
+           value="@(fechaHasta?.ToString("yyyy-MM-dd"))" @onchange="OnHasta" />
+</div>
 
 @if (ventas == null)
 {
@@ -62,116 +35,526 @@
 }
 else
 {
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
-            <tr>
-                <th>ID</th>
-                <th>Cliente</th>
-                <th>Vendedor</th>
-                <th>Canal</th>
-                <th>Total</th>
-                <th>Estado</th>
-                <th>Fecha</th>
-                <th>Acciones</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var v in ventas)
+    @* ---------- Resumen del período ---------- *@
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Ventas — @Etiqueta</div>
+                <div style="@EstiloValor">@Activas.Count</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Total vendido</div>
+                <div style="@EstiloValor">$@TotalVendido.ToString("N0")</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Ticket promedio</div>
+                <div style="@EstiloValor">$@TicketPromedio.ToString("N0")</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Anuladas</div>
+                <div style="@EstiloValor">@Anuladas</div>
+            </div>
+        </div>
+    </div>
+
+    @* ---------- Filtros dentro del período ---------- *@
+    <div class="row g-2 mb-3">
+        <div class="col-md-5">
+            <input class="form-control" placeholder="Buscar cliente, vendedor o #..."
+                   @bind="Busqueda" @bind:event="oninput" />
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="EstadoFiltro">
+                <option value="">Todos los estados</option>
+                <option value="Activa">Activas</option>
+                <option value="Anulada">Anuladas</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="CanalFiltro">
+                <option value="">Todos los canales</option>
+                <option value="Mostrador">Mostrador</option>
+                <option value="TiendaNube">Tienda Nube</option>
+                <option value="Empretienda">Empretienda</option>
+                <option value="MercadoLibre">MercadoLibre</option>
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button class="btn btn-secondary w-100" @onclick="LimpiarFiltros" title="Volver a las ventas de hoy">✕</button>
+        </div>
+    </div>
+
+    @if (Filtradas.Count == 0)
+    {
+        @if (ventas.Count == 0)
+        {
+            <p class="text-muted">No hay ventas en este período (@Etiqueta). Usá los botones de arriba para ver otros días.</p>
+        }
+        else
+        {
+            <p class="text-muted">No hay ventas que coincidan con los filtros.</p>
+        }
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>Fecha</th>
+                        <th>Cliente</th>
+                        <th>Vendedor</th>
+                        <th>Canal</th>
+                        <th>Total</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in Visibles)
+                    {
+                        <tr style="opacity:@(v.Estado == "Activa" ? "1" : ".55")">
+                            <td>#@v.Id</td>
+                            <td class="text-nowrap">@v.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@(string.IsNullOrWhiteSpace(v.ClienteNombre) ? "Sin nombre" : v.ClienteNombre)</td>
+                            <td>@v.UsuarioVendedor</td>
+                            <td>
+                                @if (CanalDe(v) == "TiendaNube")
+                                {
+                                    <span class="badge bg-info text-dark">Tienda Nube</span>
+                                }
+                                else if (CanalDe(v) == "Empretienda")
+                                {
+                                    <span class="badge bg-primary">Empretienda</span>
+                                }
+                                else if (CanalDe(v) == "MercadoLibre")
+                                {
+                                    <span class="badge bg-warning text-dark">MercadoLibre</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Mostrador</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">$@v.Total.ToString("N0")</td>
+                            <td>
+                                @if (v.Estado == "Activa")
+                                {
+                                    <span class="badge bg-success">Activa</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Anulada</span>
+                                }
+                            </td>
+                            <td>
+                                @if (v.Estado == "Activa")
+                                {
+                                    <button class="btn btn-sm btn-danger" @onclick="() => aAnular = v">Anular</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">Mostrando @Desde–@Hasta de @Filtradas.Count ventas</span>
+
+            @if (TotalPaginas > 1)
             {
-                <tr>
-                    <td>#@v.Id</td>
-                    <td>@(v.ClienteNombre ?? "Sin nombre")</td>
-                    <td>@v.UsuarioVendedor</td>
-                    <td>
-                        @if (v.Canal == "MercadoLibre")
-                        {
-                            <span class="badge bg-warning text-dark">🛒 MercadoLibre</span>
-                        }
-                        else if (v.Canal == "Empretienda")
-                        {
-                            <span class="badge bg-info">🌐 Empretienda</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-secondary">🏪 Mostrador</span>
-                        }
-                    </td>
-                    <td>$@v.Total.ToString("N0")</td>
-                    <td>
-                        @if (v.Estado == "Activa")
-                        {
-                            <span class="badge bg-success">Activa</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-danger">Anulada</span>
-                        }
-                    </td>
-                    <td>@v.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</td>
-                    <td>
-                        @if (v.Estado == "Activa")
-                        {
-                            <button class="btn btn-sm btn-warning"
-                                    @onclick="() => Anular(v.Id)">
-                                Anular
-                            </button>
-                        }
-                    </td>
-                </tr>
+                <ul class="pagination mb-0">
+                    <li class="page-item @(PaginaActual == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual - 1">Anterior</button>
+                    </li>
+                    @for (var i = Inicio; i <= Fin; i++)
+                    {
+                        var n = i;
+                        <li class="page-item @(n == PaginaActual ? "active" : "")">
+                            <button class="page-link" @onclick="() => pagina = n">@n</button>
+                        </li>
+                    }
+                    <li class="page-item @(PaginaActual == TotalPaginas ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual + 1">Siguiente</button>
+                    </li>
+                </ul>
             }
-        </tbody>
-    </table>
+        </div>
+    }
+}
+
+@* ---------- Ventana: nueva venta ---------- *@
+@if (mostrarModal)
+{
+    <div class="sq-backdrop" @onclick="Cerrar">
+        <div class="sq-modal" style="max-width:720px" @onclick:stopPropagation="true">
+            <h4>Nueva venta</h4>
+            <div class="sq-sub">Vendedor: <b>@Responsable</b></div>
+
+            <div class="sq-field">
+                <label>Cliente (opcional)</label>
+                <input class="form-control" @bind="form.ClienteNombre" @bind:event="oninput" placeholder="Nombre del cliente" />
+            </div>
+
+            <label class="mb-2">Productos</label>
+
+            @foreach (var d in form.Detalles)
+            {
+                <div class="row g-2 mb-2 align-items-center">
+                    <div class="col-md-6">
+                        <select class="form-select" @bind="d.ProductoId">
+                            <option value="0">Seleccioná un producto...</option>
+                            @foreach (var p in productos)
+                            {
+                                <option value="@p.Id">@p.Nombre (stock: @p.StockActual)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <input type="number" class="form-control" min="1" placeholder="Cant."
+                               @bind="d.Cantidad" @bind:event="oninput" />
+                    </div>
+                    <div class="col-md-3 text-end">
+                        $@((PrecioDe(d.ProductoId) * Math.Max(0, d.Cantidad)).ToString("N0"))
+                    </div>
+                    <div class="col-md-1 text-end">
+                        <button class="btn btn-sm btn-secondary" @onclick="() => form.Detalles.Remove(d)" title="Quitar">✕</button>
+                    </div>
+                </div>
+            }
+
+            <button class="btn btn-sm btn-secondary mt-1" @onclick="AgregarDetalle">+ Agregar producto</button>
+
+            @if (!string.IsNullOrEmpty(errDetalle))
+            {
+                <div class="sq-err">@errDetalle</div>
+            }
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted">Total</span>
+                <span style="font-size:22px;font-weight:700;color:#fff">$@Total.ToString("N0")</span>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorModal))
+            {
+                <div class="alert alert-danger mt-3">@errorModal</div>
+            }
+
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="Cerrar">Cancelar</button>
+                <button class="btn btn-primary" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando..." : "Confirmar venta")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ---------- Ventana: confirmar anulación ---------- *@
+@if (aAnular != null)
+{
+    <div class="sq-backdrop" @onclick="() => aAnular = null">
+        <div class="sq-modal" style="max-width:440px" @onclick:stopPropagation="true">
+            <h4>Anular venta #@aAnular.Id</h4>
+            <div class="sq-sub">
+                ¿Seguro que querés anular esta venta por <b>$@aAnular.Total.ToString("N0")</b>?
+                El stock de los productos se repone automáticamente.
+            </div>
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="() => aAnular = null">Cancelar</button>
+                <button class="btn btn-danger" @onclick="ConfirmarAnular">Sí, anular</button>
+            </div>
+        </div>
+    </div>
 }
 
 @code {
+    private const int TamanoPagina = 10;
+
+    private const string EstiloTarjeta =
+        "background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;";
+    private const string EstiloValor = "font-size:24px;font-weight:700;color:#fff;";
+
+    private static readonly (string Clave, string Texto)[] Periodos =
+    {
+        ("hoy", "Hoy"),
+        ("ayer", "Ayer"),
+        ("7d", "Últimos 7 días"),
+        ("mes", "Este mes"),
+        ("todas", "Todas")
+    };
+
     private List<VentaDto>? ventas;
     private List<ProductoDto> productos = new();
-    private bool mostrarFormulario = false;
-    private string? error;
-    private NuevaVenta nuevo = new();
+    private NuevaVenta form = new();
+    private bool mostrarModal;
+    private bool guardando;
+    private VentaDto? aAnular;
+
+    private string? errorGeneral;
+    private string? errorModal;
+    private string? errDetalle;
+
+    // Período: al abrir la pantalla se muestran las ventas de hoy
+    private string periodo = "hoy";
+    private DateTime? fechaDesde;
+    private DateTime? fechaHasta;
+
+    // Filtros (sobre las ventas del período) y paginado
+    private int pagina = 1;
+    private string busqueda = string.Empty;
+    private string estadoFiltro = "Activa";
+    private string canalFiltro = string.Empty;
+
+    private string Busqueda { get => busqueda; set { busqueda = value; pagina = 1; } }
+    private string EstadoFiltro { get => estadoFiltro; set { estadoFiltro = value; pagina = 1; } }
+    private string CanalFiltro { get => canalFiltro; set { canalFiltro = value; pagina = 1; } }
+
+    private string Responsable => string.IsNullOrWhiteSpace(Auth.Email) ? "admin" : Auth.Email;
+
+    private string Etiqueta => periodo switch
+    {
+        "hoy" => "hoy",
+        "ayer" => "ayer",
+        "7d" => "últimos 7 días",
+        "mes" => "este mes",
+        "rango" => "fechas elegidas",
+        _ => "todas"
+    };
+
+    // Resumen del período (solo ventas activas)
+    private List<VentaDto> Activas => (ventas ?? new()).Where(v => v.Estado == "Activa").ToList();
+    private decimal TotalVendido => Activas.Sum(v => v.Total);
+    private decimal TicketPromedio => Activas.Count == 0 ? 0 : TotalVendido / Activas.Count;
+    private int Anuladas => (ventas ?? new()).Count(v => v.Estado != "Activa");
+
+    // Canales conocidos; cualquier otro valor se considera Mostrador
+    private static string CanalDe(VentaDto v) =>
+        v.Canal == "TiendaNube" || v.Canal == "Empretienda" || v.Canal == "MercadoLibre"
+            ? v.Canal
+            : "Mostrador";
+
+    // Las más recientes primero
+    private List<VentaDto> Filtradas =>
+        (ventas ?? new())
+            .Where(v => string.IsNullOrWhiteSpace(busqueda)
+                        || ("#" + v.Id).Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || v.Id.ToString() == busqueda.Trim()
+                        || (v.ClienteNombre ?? "").Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || v.UsuarioVendedor.Contains(busqueda, StringComparison.OrdinalIgnoreCase))
+            .Where(v => string.IsNullOrEmpty(estadoFiltro) || v.Estado == estadoFiltro)
+            .Where(v => string.IsNullOrEmpty(canalFiltro) || CanalDe(v) == canalFiltro)
+            .OrderByDescending(v => v.FechaCreacion)
+            .ToList();
+
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(Filtradas.Count / (double)TamanoPagina));
+    private int PaginaActual => Math.Min(pagina, TotalPaginas);
+    private List<VentaDto> Visibles => Filtradas.Skip((PaginaActual - 1) * TamanoPagina).Take(TamanoPagina).ToList();
+    private int Desde => Filtradas.Count == 0 ? 0 : (PaginaActual - 1) * TamanoPagina + 1;
+    private int Hasta => (PaginaActual - 1) * TamanoPagina + Visibles.Count;
+    private int Inicio => Math.Max(1, Math.Min(PaginaActual - 2, TotalPaginas - 4));
+    private int Fin => Math.Min(TotalPaginas, Inicio + 4);
+
+    // ----- Período -----
+    private static DateTime FinDelDia(DateTime d) => d.Date.AddDays(1).AddSeconds(-1);
+
+    private (DateTime? Desde, DateTime? Hasta) RangoActual()
+    {
+        var hoy = DateTime.UtcNow.Date;   // mismo criterio de "hoy" que el Dashboard
+        return periodo switch
+        {
+            "hoy" => (hoy, FinDelDia(hoy)),
+            "ayer" => (hoy.AddDays(-1), FinDelDia(hoy.AddDays(-1))),
+            "7d" => (hoy.AddDays(-6), FinDelDia(hoy)),
+            "mes" => (new DateTime(hoy.Year, hoy.Month, 1), FinDelDia(hoy)),
+            "rango" => (fechaDesde?.Date, fechaHasta == null ? null : FinDelDia(fechaHasta.Value)),
+            _ => (null, null)
+        };
+    }
+
+    private async Task CambiarPeriodo(string clave)
+    {
+        periodo = clave;
+        fechaDesde = fechaHasta = null;
+        pagina = 1;
+        await CargarVentas();
+    }
+
+    private async Task OnDesde(ChangeEventArgs e)
+    {
+        fechaDesde = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        await AplicarRango();
+    }
+
+    private async Task OnHasta(ChangeEventArgs e)
+    {
+        fechaHasta = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        await AplicarRango();
+    }
+
+    private async Task AplicarRango()
+    {
+        periodo = (fechaDesde == null && fechaHasta == null) ? "hoy" : "rango";
+        pagina = 1;
+        await CargarVentas();
+    }
+
+    private async Task LimpiarFiltros()
+    {
+        busqueda = canalFiltro = string.Empty; estadoFiltro = "Activa";
+        await CambiarPeriodo("hoy");
+    }
+
+    // Precio y total de la venta en preparación
+    private decimal PrecioDe(int productoId) => productos.FirstOrDefault(p => p.Id == productoId)?.Precio ?? 0;
+    private decimal Total => form.Detalles.Sum(d => PrecioDe(d.ProductoId) * Math.Max(0, d.Cantidad));
 
     protected override async Task OnInitializedAsync()
     {
-        await Cargar();
+        await CargarProductos();
+        await CargarVentas();
     }
 
-    private async Task Cargar()
+    private async Task CargarVentas()
     {
-        ventas = await Http.GetFromJsonAsync<List<VentaDto>>("api/Ventas");
-        productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+        ventas = null;
+        try
+        {
+            var (desde, hasta) = RangoActual();
+            var partes = new List<string>();
+            if (desde != null) partes.Add("fechaDesde=" + Uri.EscapeDataString(desde.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
+            if (hasta != null) partes.Add("fechaHasta=" + Uri.EscapeDataString(hasta.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
+            var url = "api/Ventas" + (partes.Count > 0 ? "?" + string.Join("&", partes) : "");
+
+            ventas = await Http.GetFromJsonAsync<List<VentaDto>>(url) ?? new();
+            errorGeneral = null;
+        }
+        catch
+        {
+            ventas = new();
+            errorGeneral = "No se pudieron cargar las ventas.";
+        }
     }
 
-    private void AgregarDetalle()
+    private async Task CargarProductos()
     {
-        nuevo.Detalles.Add(new DetalleVenta());
+        try
+        {
+            productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+        }
+        catch
+        {
+            errorGeneral = "No se pudieron cargar los productos.";
+        }
+    }
+
+    private void Nueva()
+    {
+        form = new();
+        form.Detalles.Add(new DetalleVenta { Cantidad = 1 });
+        errDetalle = errorModal = null;
+        mostrarModal = true;
+    }
+
+    private void AgregarDetalle() => form.Detalles.Add(new DetalleVenta { Cantidad = 1 });
+
+    private void Cerrar() => mostrarModal = false;
+
+    private bool Validar()
+    {
+        errDetalle = errorModal = null;
+
+        if (!form.Detalles.Any() || form.Detalles.Any(d => d.ProductoId == 0))
+        {
+            errDetalle = "Elegí un producto en cada línea.";
+            return false;
+        }
+        if (form.Detalles.Any(d => d.Cantidad <= 0))
+        {
+            errDetalle = "La cantidad debe ser mayor a 0.";
+            return false;
+        }
+        if (form.Detalles.GroupBy(d => d.ProductoId).Any(g => g.Count() > 1))
+        {
+            errDetalle = "Hay un producto repetido. Sumá las cantidades en una sola línea.";
+            return false;
+        }
+
+        foreach (var d in form.Detalles)
+        {
+            var p = productos.FirstOrDefault(x => x.Id == d.ProductoId);
+            if (p != null && d.Cantidad > p.StockActual)
+            {
+                errDetalle = $"No hay stock suficiente de {p.Nombre} (disponible: {p.StockActual}).";
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task Guardar()
     {
-        error = null;
-        if (!nuevo.Detalles.Any() || nuevo.Detalles.Any(d => d.ProductoId == 0))
+        if (!Validar()) return;
+
+        form.UsuarioVendedor = Responsable;
+        guardando = true;
+        try
         {
-            error = "Seleccioná al menos un producto válido.";
-            return;
+            var resp = await Http.PostAsJsonAsync("api/Ventas", form);
+            if (resp.IsSuccessStatusCode)
+            {
+                mostrarModal = false;
+                errorGeneral = null;
+                await CargarProductos();                 // el stock cambió
+                busqueda = estadoFiltro = canalFiltro = string.Empty;
+                await CambiarPeriodo("hoy");             // la venta nueva es de hoy
+            }
+            else
+            {
+                var msg = await resp.Content.ReadAsStringAsync();
+                errorModal = string.IsNullOrWhiteSpace(msg) ? "No se pudo registrar la venta." : msg;
+            }
         }
-        var response = await Http.PostAsJsonAsync("api/Ventas", nuevo);
-        if (response.IsSuccessStatusCode)
+        catch
         {
-            mostrarFormulario = false;
-            nuevo = new();
-            await Cargar();
+            errorModal = "No se pudo conectar con el servidor.";
         }
-        else
-        {
-            var msg = await response.Content.ReadAsStringAsync();
-            error = msg;
-        }
+        guardando = false;
     }
 
-    private async Task Anular(int id)
+    private async Task ConfirmarAnular()
     {
-        await Http.DeleteAsync($"api/Ventas/{id}?usuarioResponsable=admin");
-        await Cargar();
+        if (aAnular == null) return;
+        var id = aAnular.Id;
+        aAnular = null;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/Ventas/{id}?usuarioResponsable={Uri.EscapeDataString(Responsable)}");
+            if (resp.IsSuccessStatusCode)
+            {
+                errorGeneral = null;
+            }
+            else
+            {
+                var msg = await resp.Content.ReadAsStringAsync();
+                errorGeneral = string.IsNullOrWhiteSpace(msg) ? "No se pudo anular la venta." : msg;
+            }
+        }
+        catch
+        {
+            errorGeneral = "No se pudo conectar con el servidor.";
+        }
+        await CargarProductos();   // el stock se repuso
+        await CargarVentas();
     }
 
     public class VentaDto
@@ -189,6 +572,7 @@ else
     {
         public int Id { get; set; }
         public string Nombre { get; set; } = string.Empty;
+        public decimal Precio { get; set; }
         public int StockActual { get; set; }
     }
 

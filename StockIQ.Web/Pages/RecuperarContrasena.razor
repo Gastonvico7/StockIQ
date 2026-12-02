@@ -1,0 +1,87 @@
+﻿@page "/recuperar-contrasena"
+@layout EmptyLayout
+@inject HttpClient Http
+
+<PageTitle>Recuperar contraseña — StockIQ</PageTitle>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="4" y="4" width="56" height="56" rx="12" fill="#1565C0" />
+                <rect x="14" y="34" width="9" height="14" rx="2" fill="#FFFFFF" />
+                <rect x="28" y="24" width="9" height="24" rx="2" fill="#FFFFFF" />
+                <rect x="42" y="14" width="9" height="34" rx="2" fill="#FFB300" />
+            </svg>
+            <span>Stock<b>IQ</b></span>
+        </div>
+
+        <h1>Recuperar contraseña</h1>
+        <p class="login-sub">Ingresá tu email y te enviaremos un enlace para crear una nueva contraseña.</p>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="login-error">@error</div>
+        }
+
+        @if (enviado)
+        {
+            <div class="login-ok">@mensaje</div>
+        }
+        else
+        {
+            <form @onsubmit="Enviar" @onsubmit:preventDefault>
+                <div class="campo">
+                    <label>Email</label>
+                    <input type="email" class="form-control" @bind="email" placeholder="admin@stockiq.com" />
+                </div>
+                <button type="submit" class="btn-ingresar" disabled="@cargando">
+                    @(cargando ? "Enviando..." : "Enviar enlace")
+                </button>
+            </form>
+        }
+
+        <a class="volver" href="login">← Volver a iniciar sesión</a>
+        <div class="pie-form">© 2026 StockIQ · Gestión de inventario</div>
+    </div>
+</div>
+
+@code {
+    private string email = string.Empty;
+    private string? error;
+    private string? mensaje;
+    private bool cargando;
+    private bool enviado;
+
+    private async Task Enviar()
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            error = "Ingresá tu email.";
+            return;
+        }
+
+        cargando = true;
+        error = null;
+
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("api/Cuenta/olvide-contrasena", new { Email = email });
+            if (resp.IsSuccessStatusCode)
+            {
+                mensaje = "Si el correo está registrado, vas a recibir un enlace para restablecer tu contraseña. Revisá también la carpeta de spam.";
+                enviado = true;
+            }
+            else
+            {
+                error = "No se pudo enviar el correo. Intentá de nuevo en unos minutos.";
+            }
+        }
+        catch
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+
+        cargando = false;
+    }
+}

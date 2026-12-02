@@ -1,58 +1,306 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">StockIQ</a>
+﻿@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject HttpClient Http
+
+<style>
+    .sidebar {
+        background: #0b1020 !important;
+        background-image: none !important;
+    }
+
+    @@media (min-width: 641px) {
+        .sidebar {
+            width: 232px !important;
+        }
+    }
+
+    .dn {
+        padding: 24px 16px;
+        box-sizing: border-box;
+        font-family: Inter,system-ui,sans-serif;
+    }
+
+    .dn-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 8px 28px;
+    }
+
+    .dn-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        font-weight: 700;
+        color: #fff;
+    }
+
+    .dn-toggle {
+        display: none;
+        background: transparent;
+        border: 1px solid #33405f;
+        color: #e5e7eb;
+        border-radius: 8px;
+        padding: 6px 10px;
+    }
+
+    .dn-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .dn-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 10px;
+        font-size: 14px;
+        color: #a5b0c5;
+        text-decoration: none;
+    }
+
+        .dn-link:hover {
+            background: #141c36;
+            color: #fff;
+        }
+
+        .dn-link.active {
+            background: #1b2542;
+            color: #fff;
+        }
+
+    .dn-ic {
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        background: #33405f;
+        flex: none;
+    }
+
+    .dn-tag {
+        margin-left: auto;
+        background: #7f1d1d;
+        color: #fecaca;
+        border-radius: 99px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 1px 8px;
+    }
+
+    .dn-sep {
+        height: 1px;
+        background: #222d4b;
+        margin: 16px 8px;
+    }
+
+    .dn-out {
+        width: 100%;
+        background: transparent;
+        border: 0;
+        text-align: left;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+        .dn-out:hover {
+            background: #2a1620;
+            color: #fca5a5;
+        }
+
+            .dn-out:hover .dn-ic {
+                background: #7f1d1d;
+            }
+
+    @@media (max-width: 640px) {
+        .dn-toggle {
+            display: block;
+        }
+
+        .dn-list.cerrado {
+            display: none;
+        }
+
+        .dn-top {
+            margin-bottom: 12px;
+        }
+    }
+
+    /* ---- Ventanas flotantes (modales de StockIQ) ---- */
+    .sq-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(2,6,23,.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+        padding: 16px;
+    }
+
+    .sq-modal {
+        background: #151d33;
+        border: 1px solid #222d4b;
+        border-radius: 18px;
+        width: 100%;
+        max-width: 560px;
+        max-height: 90vh;
+        overflow: auto;
+        padding: 24px;
+        box-shadow: 0 20px 60px rgba(0,0,0,.5);
+        color: #e5e7eb;
+    }
+
+        .sq-modal h4 {
+            margin: 0 0 4px;
+            color: #fff;
+        }
+
+    .sq-sub {
+        color: #a5b0c5;
+        font-size: 14px;
+        margin-bottom: 18px;
+    }
+
+    .sq-field {
+        margin-bottom: 14px;
+    }
+
+    .sq-err {
+        color: #f87171;
+        font-size: 12px;
+        margin-top: 4px;
+    }
+
+    .sq-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 20px;
+    }
+
+    .form-control.sq-invalid, .form-select.sq-invalid {
+        border-color: #f87171;
+    }
+
+    /* ---- Tablas: texto legible en todas las filas ---- */
+    .table > tbody > tr > td,
+    .table > tbody > tr > th {
+        color: #e5e7eb !important;
+    }
+
+    .table-striped > tbody > tr:nth-of-type(odd) > * {
+        --bs-table-color-type: #e5e7eb;
+        --bs-table-bg-type: #111a30;
+        color: #e5e7eb !important;
+    }
+</style>
+
+<div class="dn">
+    <div class="dn-top">
+        <div class="dn-brand">
+            <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true">
+                <rect width="28" height="28" rx="6" fill="#2563eb" />
+                <rect x="6" y="15" width="4" height="7" rx="1" fill="#fff" />
+                <rect x="12" y="11" width="4" height="11" rx="1" fill="#fff" />
+                <rect x="18" y="6" width="4" height="16" rx="1" fill="#facc15" />
+            </svg>
+            <span>StockIQ</span>
+        </div>
+        <button class="dn-toggle" @onclick="() => cerrado = !cerrado" aria-label="Abrir o cerrar menú">☰</button>
     </div>
-</div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
-
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill" aria-hidden="true"></span> Dashboard
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="productos">
-                <span class="bi bi-box-seam" aria-hidden="true"></span> Productos
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="categorias">
-                <span class="bi bi-tags" aria-hidden="true"></span> Categorías
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="proveedores">
-                <span class="bi bi-truck" aria-hidden="true"></span> Proveedores
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="ventas">
-                <span class="bi bi-cart" aria-hidden="true"></span> Ventas
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="pedidos">
-                <span class="bi bi-clipboard" aria-hidden="true"></span> Pedidos
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="movimientos">
-                <span class="bi bi-arrow-left-right" aria-hidden="true"></span> Movimientos
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="prediccion">
-                <span class="bi bi-graph-up" aria-hidden="true"></span> Predicción
-            </NavLink>
-        </div>
-    </nav>
-
-    <div class="nav-item px-3">
-        <NavLink class="nav-link" href="usuarios">
-            <span class="bi bi-people" aria-hidden="true"></span> Usuarios
+    <nav class="dn-list @(cerrado ? "cerrado" : "")">
+        <NavLink class="dn-link" href="" Match="NavLinkMatch.All">
+            <span class="dn-ic"></span><span>Dashboard</span>
         </NavLink>
-    </div>
+        <NavLink class="dn-link" href="productos">
+            <span class="dn-ic"></span><span>Productos</span>
+        </NavLink>
+        <NavLink class="dn-link" href="categorias">
+            <span class="dn-ic"></span><span>Categorías</span>
+        </NavLink>
+        <NavLink class="dn-link" href="ventas">
+            <span class="dn-ic"></span><span>Ventas</span>
+        </NavLink>
+        <NavLink class="dn-link" href="prediccion">
+            <span class="dn-ic"></span><span>Predicción</span>
+            @if (criticos > 0)
+            {
+                <span class="dn-tag">@criticos</span>
+            }
+        </NavLink>
+
+        @if (Auth.EsAdmin)
+        {
+            <NavLink class="dn-link" href="reportes">
+                <span class="dn-ic"></span><span>Reportes</span>
+            </NavLink>
+            <NavLink class="dn-link" href="usuarios">
+                <span class="dn-ic"></span><span>Usuarios</span>
+            </NavLink>
+        }
+
+        <div class="dn-sep"></div>
+
+        <button class="dn-link dn-out" @onclick="CerrarSesion">
+            <span class="dn-ic"></span><span>Cerrar sesión</span>
+        </button>
+    </nav>
 </div>
+
+@code {
+    private bool cerrado = true;   // solo afecta a pantallas chicas
+    private int criticos;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += AlCambiarPantalla;
+        await CargarContador();
+    }
+
+    // Cada vez que se cambia de pantalla se actualiza el contador
+    private async void AlCambiarPantalla(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        await InvokeAsync(async () =>
+        {
+            await CargarContador();
+            StateHasChanged();
+        });
+    }
+
+    private async Task CargarContador()
+    {
+        if (!Auth.EstaAutenticado)
+        {
+            criticos = 0;
+            return;
+        }
+
+        try
+        {
+            var r = await Http.GetFromJsonAsync<ResumenDto>("api/Dashboard");
+            criticos = r?.StockCritico ?? 0;
+        }
+        catch
+        {
+            criticos = 0;
+        }
+    }
+
+    private void CerrarSesion()
+    {
+        Auth.Logout();
+        Nav.NavigateTo("login", forceLoad: true);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= AlCambiarPantalla;
+
+    private class ResumenDto
+    {
+        public int StockCritico { get; set; }
+    }
+}

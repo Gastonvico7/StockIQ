@@ -8,18 +8,27 @@
 }
 
 <div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-    <main>
-        <div class="top-row px-4">
-            <span class="fw-bold">StockIQ</span>
-            <button class="btn btn-sm btn-outline-light ms-auto" @onclick="Logout">
-                Cerrar sesión
-            </button>
+    @if (Auth.EstaAutenticado)
+    {
+        <div class="sidebar">
+            <NavMenu />
         </div>
+    }
+    <main>
+        @if (Auth.EstaAutenticado)
+        {
+            <div class="top-row px-4">
+                <span class="fw-bold">StockIQ</span>
+                <button class="btn btn-sm btn-outline-light ms-auto" @onclick="Logout">
+                    Cerrar sesión
+                </button>
+            </div>
+        }
         <article class="content px-4">
-            @Body
+            @if (Auth.EstaAutenticado || Nav.Uri.Contains("/login"))
+            {
+                @Body
+            }
         </article>
     </main>
 </div>

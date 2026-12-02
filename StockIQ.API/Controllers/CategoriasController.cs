@@ -19,9 +19,9 @@ namespace StockIQ.API.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] bool incluirInactivos = false)
         {
-            var result = await _mediator.Send(new GetCategoriasQuery());
+            var result = await _mediator.Send(new GetCategoriasQuery { IncluirInactivos = incluirInactivos });
             return Ok(result);
         }
 
@@ -41,12 +41,28 @@ namespace StockIQ.API.Controllers
             return NoContent();
         }
 
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete(int id)
+        [HttpPut("{id}/activar")]
+        public async Task<IActionResult> Activar(int id)
         {
-            var result = await _mediator.Send(new EliminarCategoriaCommand { Id = id });
+            var result = await _mediator.Send(new ActivarCategoriaCommand { Id = id });
             if (!result) return NotFound();
             return NoContent();
+        }
+
+        // Las categorías no se eliminan: solo se desactivan
+        [HttpPut("{id}/desactivar")]
+        public async Task<IActionResult> Desactivar(int id)
+        {
+            try
+            {
+                var result = await _mediator.Send(new EliminarCategoriaCommand { Id = id });
+                if (!result) return NotFound();
+                return NoContent();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
         }
     }
 }

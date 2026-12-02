@@ -3,105 +3,301 @@
 
 <PageTitle>Predicción — StockIQ</PageTitle>
 
-<h1>Predicción de Demanda</h1>
+<h1>Predicción de demanda</h1>
+<p class="text-muted">Estimación de ventas por producto para el mes elegido, según el historial de ventas.</p>
 
-<div class="card p-3 mb-4">
-    <div class="row">
-        <div class="col-md-4 mb-2">
-            <label>Producto</label>
-            <select class="form-select" @bind="productoId">
-                <option value="0">Seleccioná...</option>
-                @foreach (var p in productos)
-                {
-                    <option value="@p.Id">@p.Nombre</option>
-                }
-            </select>
+<div class="row g-2 mb-3 align-items-end">
+    <div class="col-md-3">
+        <label>Mes a predecir</label>
+        <select class="form-select" value="@mes" @onchange="CambiarMes" disabled="@calculando">
+            @for (var m = 1; m <= 12; m++)
+            {
+                <option value="@m">@Meses[m - 1]</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <button class="btn btn-primary w-100" @onclick="Calcular" disabled="@calculando">
+            @(calculando ? $"Calculando {progreso} de {total}..." : "Recalcular predicción")
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(errorGeneral))
+{
+    <div class="alert alert-danger">@errorGeneral</div>
+}
+
+@* ---------- Resumen ---------- *@
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card p-3">
+            <span class="text-muted">Productos analizados</span>
+            <h3 class="mb-0">@filas.Count</h3>
         </div>
-        <div class="col-md-3 mb-2">
-            <label>Mes</label>
-            <select class="form-select" @bind="mes">
-                <option value="1">Enero</option>
-                <option value="2">Febrero</option>
-                <option value="3">Marzo</option>
-                <option value="4">Abril</option>
-                <option value="5">Mayo</option>
-                <option value="6">Junio</option>
-                <option value="7">Julio</option>
-                <option value="8">Agosto</option>
-                <option value="9">Septiembre</option>
-                <option value="10">Octubre</option>
-                <option value="11">Noviembre</option>
-                <option value="12">Diciembre</option>
-            </select>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <span class="text-muted">En riesgo de quedarse sin stock</span>
+            <h3 class="mb-0" style="color:@(EnRiesgo > 0 ? "#fca5a5" : "#86efac")">@EnRiesgo</h3>
         </div>
-        <div class="col-md-3 d-flex align-items-end mb-2">
-            <button class="btn btn-primary w-100" @onclick="Predecir">Generar Predicción</button>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <span class="text-muted">Sin historial suficiente</span>
+            <h3 class="mb-0">@SinDatos</h3>
         </div>
     </div>
 </div>
 
-@if (resultado != null)
+@if (filas.Count == 0 && !calculando)
 {
-    <div class="card p-4">
-        <h5>Resultado para: <strong>@resultado.ProductoNombre</strong></h5>
-        <hr />
-        @if (resultado.DatosInsuficientes)
-        {
-            <div class="alert alert-warning">
-                ⚠️ No hay suficiente historial de ventas para generar una predicción confiable para este producto.
-            </div>
-        }
-        else
-        {
-            <div class="row">
-                <div class="col-md-3">
-                    <div class="card text-white bg-primary p-3 text-center">
-                        <h6>Demanda Predicha</h6>
-                        <h3>@resultado.DemandaPredicha.ToString("N0")</h3>
-                        <small>unidades</small>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card text-white bg-secondary p-3 text-center">
-                        <h6>Stock Actual</h6>
-                        <h3>@resultado.StockActual</h3>
-                        <small>unidades</small>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card p-3 text-center @(resultado.AlertaQuiebre ? "bg-danger text-white" : "bg-success text-white")">
-                        <h6>Alerta de Quiebre</h6>
-                        <h3>@(resultado.AlertaQuiebre ? "⚠️ SÍ" : "✅ NO")</h3>
-                        <small>@(resultado.AlertaQuiebre ? "Riesgo de quiebre" : "Stock suficiente")</small>
-                    </div>
-                </div>
-            </div>
-        }
+    <p class="text-muted">No hay productos para analizar.</p>
+}
+else if (filas.Count > 0)
+{
+    <div class="row g-2 mb-3">
+        <div class="col-md-6">
+            <input class="form-control" placeholder="Buscar producto..."
+                   @bind="Busqueda" @bind:event="oninput" />
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" @bind="EstadoFiltro">
+                <option value="">Todos los estados</option>
+                <option value="Riesgo">En riesgo</option>
+                <option value="Suficiente">Stock suficiente</option>
+                <option value="SinDatos">Sin historial suficiente</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-secondary w-100" @onclick="LimpiarFiltros" title="Limpiar filtros">✕</button>
+        </div>
     </div>
+
+    @if (Filtradas.Count == 0)
+    {
+        <p class="text-muted">No hay productos que coincidan con los filtros.</p>
+    }
+    else
+    {
+        <table class="table table-striped table-hover">
+            <thead class="table-dark">
+                <tr>
+                    <th>Producto</th>
+                    <th>Stock actual</th>
+                    <th>Demanda predicha (@Meses[mes - 1])</th>
+                    <th>Cobertura estimada</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var f in Visibles)
+                {
+                    var estado = EstadoDe(f);
+                    <tr>
+                        <td>@f.ProductoNombre</td>
+                        <td>@f.StockActual u.</td>
+                        <td>@(estado == "SinDatos" ? "—" : $"{f.DemandaPredicha:N0} u.")</td>
+                        <td>@TextoCobertura(f)</td>
+                        <td>
+                            @if (estado == "Riesgo")
+                            {
+                                <span class="badge bg-danger">Riesgo de quiebre</span>
+                            }
+                            else if (estado == "Suficiente")
+                            {
+                                <span class="badge bg-success">Stock suficiente</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Sin historial suficiente</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">Mostrando @Desde–@Hasta de @Filtradas.Count productos</span>
+
+            @if (TotalPaginas > 1)
+            {
+                <ul class="pagination mb-0">
+                    <li class="page-item @(PaginaActual == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual - 1">Anterior</button>
+                    </li>
+                    @for (var i = Inicio; i <= Fin; i++)
+                    {
+                        var n = i;
+                        <li class="page-item @(n == PaginaActual ? "active" : "")">
+                            <button class="page-link" @onclick="() => pagina = n">@n</button>
+                        </li>
+                    }
+                    <li class="page-item @(PaginaActual == TotalPaginas ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual + 1">Siguiente</button>
+                    </li>
+                </ul>
+            }
+        </div>
+
+        <p class="text-muted mt-3" style="font-size:13px">
+            La cobertura estimada indica cuántos días alcanza el stock actual al ritmo de demanda predicho
+            (stock ÷ demanda del mes × 30 días).
+        </p>
+    }
 }
 
 @code {
+    private const int TamanoPagina = 10;
+    private const int Simultaneos = 4;   // cuántos productos se calculan a la vez
+
+    private static readonly string[] Meses =
+        { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+          "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
+
     private List<ProductoDto> productos = new();
-    private int productoId = 0;
+    private List<PrediccionDto> filas = new();
     private int mes = DateTime.Now.Month;
-    private PrediccionDto? resultado;
+    private bool calculando;
+    private int progreso;
+    private int total;
+    private string? errorGeneral;
+
+    // Filtros y paginado
+    private int pagina = 1;
+    private string busqueda = string.Empty;
+    private string estadoFiltro = string.Empty;
+
+    private string Busqueda { get => busqueda; set { busqueda = value; pagina = 1; } }
+    private string EstadoFiltro { get => estadoFiltro; set { estadoFiltro = value; pagina = 1; } }
+
+    private int EnRiesgo => filas.Count(f => EstadoDe(f) == "Riesgo");
+    private int SinDatos => filas.Count(f => EstadoDe(f) == "SinDatos");
+
+    private static string EstadoDe(PrediccionDto f) =>
+        f.DatosInsuficientes ? "SinDatos"
+        : f.AlertaQuiebre ? "Riesgo"
+        : "Suficiente";
+
+    // Cobertura en días = stock / (demanda mensual / 30)
+    private static int? DiasDe(PrediccionDto f) =>
+        f.DatosInsuficientes || f.DemandaPredicha <= 0
+            ? null
+            : (int)Math.Floor(f.StockActual / (f.DemandaPredicha / 30.0));
+
+    private static string TextoCobertura(PrediccionDto f)
+    {
+        var d = DiasDe(f);
+        if (d == null) return "—";
+        return d > 90 ? "más de 90 días" : d == 1 ? "~1 día" : $"~{d} días";
+    }
+
+    // Primero los que corren riesgo (los que antes se agotan), después el resto
+    private List<PrediccionDto> Filtradas =>
+        filas
+            .Where(f => string.IsNullOrWhiteSpace(busqueda)
+                        || f.ProductoNombre.Contains(busqueda, StringComparison.OrdinalIgnoreCase))
+            .Where(f => string.IsNullOrEmpty(estadoFiltro) || EstadoDe(f) == estadoFiltro)
+            .OrderBy(f => EstadoDe(f) == "Riesgo" ? 0 : EstadoDe(f) == "Suficiente" ? 1 : 2)
+            .ThenBy(f => DiasDe(f) ?? int.MaxValue)
+            .ThenBy(f => f.ProductoNombre)
+            .ToList();
+
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(Filtradas.Count / (double)TamanoPagina));
+    private int PaginaActual => Math.Min(pagina, TotalPaginas);
+    private List<PrediccionDto> Visibles => Filtradas.Skip((PaginaActual - 1) * TamanoPagina).Take(TamanoPagina).ToList();
+    private int Desde => Filtradas.Count == 0 ? 0 : (PaginaActual - 1) * TamanoPagina + 1;
+    private int Hasta => (PaginaActual - 1) * TamanoPagina + Visibles.Count;
+    private int Inicio => Math.Max(1, Math.Min(PaginaActual - 2, TotalPaginas - 4));
+    private int Fin => Math.Min(TotalPaginas, Inicio + 4);
+
+    private void LimpiarFiltros()
+    {
+        busqueda = estadoFiltro = string.Empty;
+        pagina = 1;
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+        try
+        {
+            productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
+        }
+        catch
+        {
+            errorGeneral = "No se pudieron cargar los productos.";
+            return;
+        }
+        await Calcular();
     }
 
-    private async Task Predecir()
+    private async Task CambiarMes(ChangeEventArgs e)
     {
-        if (productoId == 0) return;
-        resultado = await Http.GetFromJsonAsync<PrediccionDto>(
-            $"api/Prediccion?productoId={productoId}&mes={mes}");
+        if (int.TryParse(e.Value?.ToString(), out var m))
+        {
+            mes = m;
+            await Calcular();
+        }
+    }
+
+    private async Task Calcular()
+    {
+        if (calculando) return;
+
+        calculando = true;
+        errorGeneral = null;
+        progreso = 0;
+        total = productos.Count;
+        filas = new();
+        pagina = 1;
+        StateHasChanged();
+
+        var mesCalculo = mes;
+        using var limite = new SemaphoreSlim(Simultaneos);
+
+        // Se piden varios productos a la vez (hasta "Simultaneos") y cada fila aparece apenas llega
+        var tareas = productos.Select(async p =>
+        {
+            await limite.WaitAsync();
+            try
+            {
+                PrediccionDto fila;
+                try
+                {
+                    var r = await Http.GetFromJsonAsync<PrediccionDto>(
+                        $"api/Prediccion?productoId={p.Id}&mes={mesCalculo}");
+
+                    fila = r ?? new PrediccionDto { DatosInsuficientes = true };
+                }
+                catch
+                {
+                    fila = new PrediccionDto { DatosInsuficientes = true };
+                }
+
+                fila.ProductoId = p.Id;
+                fila.ProductoNombre = p.Nombre;   // se toma siempre de la lista de productos
+                fila.StockActual = p.StockActual;
+                filas.Add(fila);
+            }
+            finally
+            {
+                limite.Release();
+                progreso++;
+                StateHasChanged();
+            }
+        }).ToList();
+
+        await Task.WhenAll(tareas);
+
+        calculando = false;
     }
 
     public class ProductoDto
     {
         public int Id { get; set; }
         public string Nombre { get; set; } = string.Empty;
+        public int StockActual { get; set; }
     }
 
     public class PrediccionDto

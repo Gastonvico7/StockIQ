@@ -1,0 +1,122 @@
+﻿@page "/restablecer-contrasena"
+@layout EmptyLayout
+@inject HttpClient Http
+
+<PageTitle>Nueva contraseña — StockIQ</PageTitle>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="4" y="4" width="56" height="56" rx="12" fill="#1565C0" />
+                <rect x="14" y="34" width="9" height="14" rx="2" fill="#FFFFFF" />
+                <rect x="28" y="24" width="9" height="24" rx="2" fill="#FFFFFF" />
+                <rect x="42" y="14" width="9" height="34" rx="2" fill="#FFB300" />
+            </svg>
+            <span>Stock<b>IQ</b></span>
+        </div>
+
+        <h1>Nueva contraseña</h1>
+
+        @if (string.IsNullOrEmpty(Email) || string.IsNullOrEmpty(Token))
+        {
+            <div class="login-error">El enlace no es válido. Pedí uno nuevo para continuar.</div>
+            <a class="volver" href="recuperar-contrasena">Pedir un nuevo enlace</a>
+        }
+        else if (listo)
+        {
+            <div class="login-ok">Tu contraseña se actualizó correctamente.</div>
+            <button class="btn-ingresar" @onclick='() => Nav.NavigateTo("login")'>Ir a iniciar sesión</button>
+        }
+        else
+        {
+            <p class="login-sub">Elegí una contraseña segura, con mayúscula, minúscula, número y símbolo.</p>
+
+            @if (errores.Any())
+            {
+                <div class="login-error">
+                    @foreach (var e in errores)
+                    {
+                        <div>@e</div>
+                    }
+                </div>
+            }
+
+            <form @onsubmit="Guardar" @onsubmit:preventDefault>
+                <div class="campo">
+                    <label>Nueva contraseña</label>
+                    <div class="campo-clave">
+                        <input type="@(mostrar ? "text" : "password")" class="form-control" @bind="nueva" />
+                        <button type="button" class="toggle-clave" @onclick="() => mostrar = !mostrar">
+                            @(mostrar ? "Ocultar" : "Mostrar")
+                        </button>
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label>Repetir contraseña</label>
+                    <input type="@(mostrar ? "text" : "password")" class="form-control" @bind="confirmar" />
+                </div>
+
+                <button type="submit" class="btn-ingresar" disabled="@cargando">
+                    @(cargando ? "Guardando..." : "Guardar contraseña")
+                </button>
+            </form>
+
+            <a class="volver" href="login">← Volver a iniciar sesión</a>
+        }
+
+        <div class="pie-form">© 2026 StockIQ · Gestión de inventario</div>
+    </div>
+</div>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    [SupplyParameterFromQuery] public string? Email { get; set; }
+    [SupplyParameterFromQuery] public string? Token { get; set; }
+
+    private string nueva = string.Empty;
+    private string confirmar = string.Empty;
+    private bool mostrar;
+    private bool cargando;
+    private bool listo;
+    private List<string> errores = new();
+
+    private async Task Guardar()
+    {
+        errores.Clear();
+
+        if (nueva != confirmar)
+        {
+            errores.Add("Las contraseñas no coinciden.");
+            return;
+        }
+
+        cargando = true;
+
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("api/Cuenta/restablecer-contrasena",
+                new { Email, Token, NuevaContrasena = nueva });
+
+            if (resp.IsSuccessStatusCode)
+            {
+                listo = true;
+            }
+            else
+            {
+                var texto = await resp.Content.ReadAsStringAsync();
+                errores.Add(string.IsNullOrWhiteSpace(texto)
+                    ? "No se pudo actualizar la contraseña."
+                    : texto);
+            }
+        }
+        catch
+        {
+            errores.Add("No se pudo conectar con el servidor.");
+        }
+
+        cargando = false;
+    }
+}

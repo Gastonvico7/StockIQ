@@ -1,7 +1,6 @@
 ﻿using StockIQ.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
-
 namespace StockIQ.Application.Interfaces
 {
     public interface IStockIQDbContext
@@ -14,6 +13,7 @@ namespace StockIQ.Application.Interfaces
         DbSet<VentaDetalle> VentaDetalles { get; set; }
         DbSet<Pedido> Pedidos { get; set; }
         DbSet<PedidoDetalle> PedidoDetalles { get; set; }
+        DbSet<PerfilUsuario> PerfilesUsuario { get; set; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken);
     }

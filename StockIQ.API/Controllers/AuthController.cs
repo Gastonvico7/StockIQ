@@ -5,7 +5,6 @@ using StockIQ.Application.Features.Auth.Commands;
 
 namespace StockIQ.API.Controllers
 {
-    
     [ApiController]
     [Route("api/[controller]")]
     public class AuthController : ControllerBase

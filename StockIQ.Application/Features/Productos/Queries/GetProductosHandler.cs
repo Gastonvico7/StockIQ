@@ -15,8 +15,10 @@ namespace StockIQ.Application.Features.Productos.Queries
 
         public async Task<List<ProductoDto>> Handle(GetProductosQuery request, CancellationToken cancellationToken)
         {
+            var incluirInactivos = request.IncluirInactivos;
+
             return await _context.Productos
-                .Where(p => p.Activo)
+                .Where(p => incluirInactivos || p.Activo)
                 .Select(p => new ProductoDto
                 {
                     Id = p.Id,
@@ -27,6 +29,8 @@ namespace StockIQ.Application.Features.Productos.Queries
                     StockActual = p.StockActual,
                     StockMinimo = p.StockMinimo,
                     StockMaximo = p.StockMaximo,
+                    CategoriaId = p.CategoriaId,
+                    ProveedorId = p.ProveedorId,
                     CategoriaNombre = p.Categoria.Nombre,
                     ProveedorNombre = p.Proveedor.Nombre,
                     Activo = p.Activo

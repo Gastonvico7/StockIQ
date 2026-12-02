@@ -1,74 +1,15 @@
 ﻿@page "/productos"
 @inject HttpClient Http
-@inject NavigationManager Nav
 
 <PageTitle>Productos — StockIQ</PageTitle>
 
 <h1>Productos</h1>
 
-<button class="btn btn-primary mb-3" @onclick="() => mostrarFormulario = true">
-    + Nuevo Producto
-</button>
+<button class="btn btn-primary mb-3" @onclick="Nuevo">+ Nuevo producto</button>
 
-@if (mostrarFormulario)
+@if (!string.IsNullOrEmpty(errorGeneral))
 {
-    <div class="card mb-4 p-3">
-        <h5>Nuevo Producto</h5>
-        <div class="row">
-            <div class="col-md-3 mb-2">
-                <label>Código</label>
-                <input class="form-control" @bind="nuevo.Codigo" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Nombre</label>
-                <input class="form-control" @bind="nuevo.Nombre" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Precio</label>
-                <input type="number" class="form-control" @bind="nuevo.Precio" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Stock Actual</label>
-                <input type="number" class="form-control" @bind="nuevo.StockActual" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Stock Mínimo</label>
-                <input type="number" class="form-control" @bind="nuevo.StockMinimo" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Stock Máximo</label>
-                <input type="number" class="form-control" @bind="nuevo.StockMaximo" />
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Categoría</label>
-                <select class="form-select" @bind="nuevo.CategoriaId">
-                    <option value="0">Seleccioná...</option>
-                    @foreach (var c in categorias)
-                    {
-                        <option value="@c.Id">@c.Nombre</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-3 mb-2">
-                <label>Proveedor</label>
-                <select class="form-select" @bind="nuevo.ProveedorId">
-                    <option value="0">Seleccioná...</option>
-                    @foreach (var p in proveedores)
-                    {
-                        <option value="@p.Id">@p.Nombre</option>
-                    }
-                </select>
-            </div>
-        </div>
-        <div class="mt-2">
-            <button class="btn btn-success me-2" @onclick="Guardar">Guardar</button>
-            <button class="btn btn-secondary" @onclick="() => mostrarFormulario = false">Cancelar</button>
-        </div>
-        @if (!string.IsNullOrEmpty(error))
-        {
-            <div class="alert alert-danger mt-2">@error</div>
-        }
-    </div>
+    <div class="alert alert-danger">@errorGeneral</div>
 }
 
 @if (productos == null)
@@ -77,94 +18,491 @@
 }
 else
 {
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
-            <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Precio</th>
-                <th>Stock</th>
-                <th>Categoría</th>
-                <th>Proveedor</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var p in productos)
+    @* ---------- Resumen ---------- *@
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Productos activos</div>
+                <div style="@EstiloValor">@Activos.Count</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@(EstiloTarjeta + "cursor:pointer;")" @onclick="VerCriticos" title="Ver solo los críticos">
+                <div class="text-muted small">Stock crítico</div>
+                <div style="@(EstiloValor + (Criticos > 0 ? "color:#ff6b6b;" : ""))">@Criticos</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Stock alto</div>
+                <div style="@EstiloValor">@Altos</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div style="@EstiloTarjeta">
+                <div class="text-muted small">Valor del inventario</div>
+                <div style="@EstiloValor">$@ValorInventario.ToString("N0")</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-md-4">
+            <input class="form-control" placeholder="Buscar por código o nombre..."
+                   @bind="Busqueda" @bind:event="oninput" />
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="CategoriaFiltro">
+                <option value="">Todas las categorías</option>
+                @foreach (var c in categorias)
+                {
+                    <option value="@c.Nombre">@c.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select" @bind="StockFiltro">
+                <option value="">Todo el stock</option>
+                <option value="Bajo">Crítico</option>
+                <option value="Normal">Normal</option>
+                <option value="Alto">Alto</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select class="form-select" @bind="ActividadFiltro">
+                <option value="">Todos</option>
+                <option value="Activo">Activos</option>
+                <option value="Inactivo">Inactivos</option>
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button class="btn btn-secondary w-100" @onclick="LimpiarFiltros" title="Volver a la vista inicial">✕</button>
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="text-muted">No hay productos que coincidan con los filtros.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Precio</th>
+                        <th>Stock</th>
+                        <th>Mínimo</th>
+                        <th>Nivel</th>
+                        <th>Categoría</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Visibles)
+                    {
+                        var nivel = NivelDe(p);
+                        <tr style="opacity:@(p.Activo ? "1" : ".55")">
+                            <td>@p.Codigo</td>
+                            <td>@p.Nombre</td>
+                            <td class="text-nowrap">$@p.Precio.ToString("N0")</td>
+                            <td>@p.StockActual</td>
+                            <td>@p.StockMinimo</td>
+                            <td>
+                                @if (nivel == "Bajo")
+                                {
+                                    <span class="badge bg-danger">Crítico</span>
+                                }
+                                else if (nivel == "Alto")
+                                {
+                                    <span class="badge bg-warning text-dark">Alto</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">Normal</span>
+                                }
+                            </td>
+                            <td>@p.CategoriaNombre</td>
+                            <td>
+                                @if (p.Activo)
+                                {
+                                    <span class="badge bg-info text-dark">Activo</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Inactivo</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                <button class="btn btn-sm btn-secondary me-1" @onclick="() => Editar(p)">Editar</button>
+                                @if (p.Activo)
+                                {
+                                    <button class="btn btn-sm btn-danger" @onclick="() => aDesactivar = p">Desactivar</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-primary" @onclick="() => Activar(p.Id)">Activar</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">Mostrando @Desde–@Hasta de @Filtrados.Count productos</span>
+
+            @if (TotalPaginas > 1)
             {
-                <tr>
-                    <td>@p.Codigo</td>
-                    <td>@p.Nombre</td>
-                    <td>$@p.Precio.ToString("N0")</td>
-                    <td>@p.StockActual</td>
-                    <td>@p.CategoriaNombre</td>
-                    <td>@p.ProveedorNombre</td>
-                    <td>
-                        @if (p.StockActual <= p.StockMinimo)
-                        {
-                            <span class="badge bg-danger">Crítico</span>
-                        }
-                        else if (p.StockActual >= p.StockMaximo)
-                        {
-                            <span class="badge bg-warning text-dark">Sobre Stock</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-success">Normal</span>
-                        }
-                    </td>
-                    <td>
-                        <button class="btn btn-sm btn-danger"
-                                @onclick="() => Eliminar(p.Id)">
-                            Eliminar
-                        </button>
-                    </td>
-                </tr>
+                <ul class="pagination mb-0">
+                    <li class="page-item @(PaginaActual == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual - 1">Anterior</button>
+                    </li>
+                    @for (var i = Inicio; i <= Fin; i++)
+                    {
+                        var n = i;
+                        <li class="page-item @(n == PaginaActual ? "active" : "")">
+                            <button class="page-link" @onclick="() => pagina = n">@n</button>
+                        </li>
+                    }
+                    <li class="page-item @(PaginaActual == TotalPaginas ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual + 1">Siguiente</button>
+                    </li>
+                </ul>
             }
-        </tbody>
-    </table>
+        </div>
+    }
+}
+
+@* ---------- Ventana: crear / editar ---------- *@
+@if (mostrarModal)
+{
+    <div class="sq-backdrop" @onclick="Cerrar">
+        <div class="sq-modal" style="max-height:90vh;overflow-y:auto" @onclick:stopPropagation="true">
+            <h4>@(editandoId == null ? "Nuevo producto" : "Editar producto")</h4>
+            <div class="sq-sub">Completá los datos del producto.</div>
+
+            <div class="row">
+                <div class="col-md-5 sq-field">
+                    <label>Código</label>
+                    <input class="form-control @(string.IsNullOrEmpty(errCodigo) ? "" : "sq-invalid")"
+                           @bind="form.Codigo" @bind:event="oninput" />
+                    @if (!string.IsNullOrEmpty(errCodigo))
+                    {
+                        <div class="sq-err">@errCodigo</div>
+                    }
+                </div>
+                <div class="col-md-7 sq-field">
+                    <label>Nombre</label>
+                    <input class="form-control @(string.IsNullOrEmpty(errNombre) ? "" : "sq-invalid")"
+                           @bind="form.Nombre" @bind:event="oninput" />
+                    @if (!string.IsNullOrEmpty(errNombre))
+                    {
+                        <div class="sq-err">@errNombre</div>
+                    }
+                </div>
+            </div>
+
+            <div class="sq-field">
+                <label>Descripción (opcional)</label>
+                <input class="form-control" @bind="form.Descripcion" @bind:event="oninput" />
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 sq-field">
+                    <label>Precio</label>
+                    <input type="number" class="form-control @(string.IsNullOrEmpty(errPrecio) ? "" : "sq-invalid")"
+                           @bind="form.Precio" />
+                    @if (!string.IsNullOrEmpty(errPrecio))
+                    {
+                        <div class="sq-err">@errPrecio</div>
+                    }
+                </div>
+                <div class="col-md-4 sq-field">
+                    <label>Stock</label>
+                    <input type="number" class="form-control @(string.IsNullOrEmpty(errStock) ? "" : "sq-invalid")"
+                           @bind="form.StockActual" />
+                    @if (!string.IsNullOrEmpty(errStock))
+                    {
+                        <div class="sq-err">@errStock</div>
+                    }
+                </div>
+                <div class="col-md-4 sq-field">
+                    <label>Stock mínimo (crítico)</label>
+                    <input type="number" class="form-control @(string.IsNullOrEmpty(errMinimo) ? "" : "sq-invalid")"
+                           @bind="form.StockMinimo" />
+                    @if (!string.IsNullOrEmpty(errMinimo))
+                    {
+                        <div class="sq-err">@errMinimo</div>
+                    }
+                </div>
+            </div>
+            <div class="sq-sub" style="margin-top:-6px">
+                Cuando el stock llega al mínimo, el producto se marca como <b>crítico</b> y se avisa en el panel.
+            </div>
+
+            <div class="sq-field">
+                <label>Categoría</label>
+                <select class="form-select @(string.IsNullOrEmpty(errCategoria) ? "" : "sq-invalid")"
+                        @bind="form.CategoriaId">
+                    <option value="0">Seleccioná...</option>
+                    @foreach (var c in categorias)
+                    {
+                        <option value="@c.Id">@c.Nombre</option>
+                    }
+                </select>
+                @if (!string.IsNullOrEmpty(errCategoria))
+                {
+                    <div class="sq-err">@errCategoria</div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorModal))
+            {
+                <div class="alert alert-danger">@errorModal</div>
+            }
+
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="Cerrar">Cancelar</button>
+                <button class="btn btn-primary" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando..." : "Guardar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ---------- Ventana: confirmar desactivación ---------- *@
+@if (aDesactivar != null)
+{
+    <div class="sq-backdrop" @onclick="() => aDesactivar = null">
+        <div class="sq-modal" style="max-width:440px" @onclick:stopPropagation="true">
+            <h4>Desactivar producto</h4>
+            <div class="sq-sub">
+                ¿Querés desactivar <b>@aDesactivar.Nombre</b>? Dejará de aparecer en las ventas,
+                pero se conserva su historial y podés volver a activarlo cuando quieras.
+            </div>
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="() => aDesactivar = null">Cancelar</button>
+                <button class="btn btn-danger" @onclick="ConfirmarDesactivar">Sí, desactivar</button>
+            </div>
+        </div>
+    </div>
 }
 
 @code {
+    private const int TamanoPagina = 10;
+
+    private const string EstiloTarjeta =
+        "background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;";
+    private const string EstiloValor = "font-size:24px;font-weight:700;color:#fff;";
+
     private List<ProductoDto>? productos;
     private List<CategoriaDto> categorias = new();
-    private List<ProveedorDto> proveedores = new();
-    private bool mostrarFormulario = false;
-    private string? error;
-    private NuevoProducto nuevo = new();
+    private ProductoForm form = new();
+    private int? editandoId;
+    private bool mostrarModal;
+    private bool guardando;
+    private ProductoDto? aDesactivar;
 
-    protected override async Task OnInitializedAsync()
+    private string? errorGeneral;
+    private string? errorModal;
+    private string? errCodigo, errNombre, errPrecio, errStock, errMinimo, errCategoria;
+
+    // Filtros y paginado: por defecto se ven los productos activos
+    private int pagina = 1;
+    private string busqueda = string.Empty;
+    private string categoriaFiltro = string.Empty;
+    private string stockFiltro = string.Empty;
+    private string actividadFiltro = "Activo";
+
+    private string Busqueda { get => busqueda; set { busqueda = value; pagina = 1; } }
+    private string CategoriaFiltro { get => categoriaFiltro; set { categoriaFiltro = value; pagina = 1; } }
+    private string StockFiltro { get => stockFiltro; set { stockFiltro = value; pagina = 1; } }
+    private string ActividadFiltro { get => actividadFiltro; set { actividadFiltro = value; pagina = 1; } }
+
+    // Resumen (solo productos activos)
+    private List<ProductoDto> Activos => (productos ?? new()).Where(p => p.Activo).ToList();
+    private int Criticos => Activos.Count(p => NivelDe(p) == "Bajo");
+    private int Altos => Activos.Count(p => NivelDe(p) == "Alto");
+    private decimal ValorInventario => Activos.Sum(p => p.Precio * p.StockActual);
+
+    // Primero los activos; dentro de cada grupo, los críticos primero
+    private List<ProductoDto> Filtrados =>
+        (productos ?? new())
+            .Where(p => string.IsNullOrWhiteSpace(busqueda)
+                        || p.Codigo.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || p.Nombre.Contains(busqueda, StringComparison.OrdinalIgnoreCase))
+            .Where(p => string.IsNullOrEmpty(categoriaFiltro) || p.CategoriaNombre == categoriaFiltro)
+            .Where(p => string.IsNullOrEmpty(stockFiltro) || NivelDe(p) == stockFiltro)
+            .Where(p => string.IsNullOrEmpty(actividadFiltro)
+                        || (actividadFiltro == "Activo" ? p.Activo : !p.Activo))
+            .OrderBy(p => p.Activo ? 0 : 1)
+            .ThenBy(p => NivelDe(p) == "Bajo" ? 0 : NivelDe(p) == "Alto" ? 1 : 2)
+            .ThenBy(p => p.Nombre)
+            .ToList();
+
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(Filtrados.Count / (double)TamanoPagina));
+    private int PaginaActual => Math.Min(pagina, TotalPaginas);
+    private List<ProductoDto> Visibles => Filtrados.Skip((PaginaActual - 1) * TamanoPagina).Take(TamanoPagina).ToList();
+    private int Desde => Filtrados.Count == 0 ? 0 : (PaginaActual - 1) * TamanoPagina + 1;
+    private int Hasta => (PaginaActual - 1) * TamanoPagina + Visibles.Count;
+    private int Inicio => Math.Max(1, Math.Min(PaginaActual - 2, TotalPaginas - 4));
+    private int Fin => Math.Min(TotalPaginas, Inicio + 4);
+
+    // "Bajo" = crítico: el stock llegó al mínimo o está por debajo
+    private static string NivelDe(ProductoDto p) =>
+        p.StockActual <= p.StockMinimo ? "Bajo"
+        : p.StockActual >= p.StockMaximo ? "Alto"
+        : "Normal";
+
+    private void VerCriticos()
     {
-        await Cargar();
+        busqueda = categoriaFiltro = string.Empty;
+        stockFiltro = "Bajo";
+        actividadFiltro = "Activo";
+        pagina = 1;
     }
+
+    private void LimpiarFiltros()
+    {
+        busqueda = categoriaFiltro = stockFiltro = string.Empty;
+        actividadFiltro = "Activo";
+        pagina = 1;
+    }
+
+    protected override async Task OnInitializedAsync() => await Cargar();
 
     private async Task Cargar()
     {
-        productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos");
-        categorias = await Http.GetFromJsonAsync<List<CategoriaDto>>("api/Categorias") ?? new();
-        proveedores = await Http.GetFromJsonAsync<List<ProveedorDto>>("api/Proveedores") ?? new();
+        try
+        {
+            productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos?incluirInactivos=true") ?? new();
+            categorias = await Http.GetFromJsonAsync<List<CategoriaDto>>("api/Categorias") ?? new();
+        }
+        catch
+        {
+            productos ??= new();
+            errorGeneral = "No se pudieron cargar los productos.";
+        }
+    }
+
+    private void Nuevo()
+    {
+        form = new();
+        editandoId = null;
+        LimpiarErrores();
+        mostrarModal = true;
+    }
+
+    private void Editar(ProductoDto p)
+    {
+        form = new ProductoForm
+        {
+            Codigo = p.Codigo,
+            Nombre = p.Nombre,
+            Descripcion = p.Descripcion,
+            Precio = p.Precio,
+            StockActual = p.StockActual,
+            StockMinimo = p.StockMinimo,
+            StockMaximo = p.StockMaximo,      // se conserva el valor actual
+            CategoriaId = p.CategoriaId,
+            ProveedorId = p.ProveedorId
+        };
+        editandoId = p.Id;
+        LimpiarErrores();
+        mostrarModal = true;
+    }
+
+    private void Cerrar() => mostrarModal = false;
+
+    private void LimpiarErrores()
+    {
+        errCodigo = errNombre = errPrecio = errStock = errMinimo = errCategoria = errorModal = null;
+    }
+
+    private bool Validar()
+    {
+        LimpiarErrores();
+        if (string.IsNullOrWhiteSpace(form.Codigo)) errCodigo = "El código es obligatorio.";
+        if (string.IsNullOrWhiteSpace(form.Nombre)) errNombre = "El nombre es obligatorio.";
+        if (form.Precio <= 0) errPrecio = "El precio debe ser mayor a 0.";
+        if (form.StockActual < 0) errStock = "El stock no puede ser negativo.";
+        if (form.StockMinimo < 0) errMinimo = "El mínimo no puede ser negativo.";
+        if (form.CategoriaId == 0) errCategoria = "Elegí una categoría.";
+        return errCodigo == null && errNombre == null && errPrecio == null
+               && errStock == null && errMinimo == null && errCategoria == null;
     }
 
     private async Task Guardar()
     {
-        error = null;
-        var response = await Http.PostAsJsonAsync("api/Productos", nuevo);
-        if (response.IsSuccessStatusCode)
+        if (!Validar()) return;
+
+        // El máximo siempre tiene que ser mayor al mínimo
+        if (form.StockMaximo <= form.StockMinimo)
+            form.StockMaximo = form.StockMinimo + 100;
+
+        guardando = true;
+        try
         {
-            mostrarFormulario = false;
-            nuevo = new();
-            await Cargar();
+            var resp = editandoId == null
+                ? await Http.PostAsJsonAsync("api/Productos", form)
+                : await Http.PutAsJsonAsync($"api/Productos/{editandoId}", form);
+
+            if (resp.IsSuccessStatusCode)
+            {
+                mostrarModal = false;
+                errorGeneral = null;
+                await Cargar();
+            }
+            else
+            {
+                var detalle = await resp.Content.ReadAsStringAsync();
+                errorModal = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo guardar el producto."
+                    : "No se pudo guardar: " + detalle;
+            }
         }
-        else
+        catch
         {
-            error = "Error al guardar el producto.";
+            errorModal = "No se pudo conectar con el servidor.";
         }
+        guardando = false;
     }
 
-    private async Task Eliminar(int id)
+    private async Task ConfirmarDesactivar()
     {
-        await Http.DeleteAsync($"api/Productos/{id}");
+        if (aDesactivar == null) return;
+        var id = aDesactivar.Id;
+        aDesactivar = null;
+
+        try
+        {
+            var resp = await Http.DeleteAsync($"api/Productos/{id}");
+            errorGeneral = resp.IsSuccessStatusCode ? null : "No se pudo desactivar el producto.";
+        }
+        catch
+        {
+            errorGeneral = "No se pudo conectar con el servidor.";
+        }
+        await Cargar();
+    }
+
+    private async Task Activar(int id)
+    {
+        try
+        {
+            var resp = await Http.PutAsync($"api/Productos/{id}/activar", null);
+            errorGeneral = resp.IsSuccessStatusCode ? null : "No se pudo activar el producto.";
+        }
+        catch
+        {
+            errorGeneral = "No se pudo conectar con el servidor.";
+        }
         await Cargar();
     }
 
@@ -173,12 +511,15 @@ else
         public int Id { get; set; }
         public string Codigo { get; set; } = string.Empty;
         public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
         public decimal Precio { get; set; }
         public int StockActual { get; set; }
         public int StockMinimo { get; set; }
         public int StockMaximo { get; set; }
+        public int CategoriaId { get; set; }
+        public int ProveedorId { get; set; }
         public string CategoriaNombre { get; set; } = string.Empty;
-        public string ProveedorNombre { get; set; } = string.Empty;
+        public bool Activo { get; set; }
     }
 
     public class CategoriaDto
@@ -187,21 +528,16 @@ else
         public string Nombre { get; set; } = string.Empty;
     }
 
-    public class ProveedorDto
-    {
-        public int Id { get; set; }
-        public string Nombre { get; set; } = string.Empty;
-    }
-
-    public class NuevoProducto
+    public class ProductoForm
     {
         public string Codigo { get; set; } = string.Empty;
         public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
         public decimal Precio { get; set; }
         public int StockActual { get; set; }
-        public int StockMinimo { get; set; }
-        public int StockMaximo { get; set; }
+        public int StockMinimo { get; set; } = 5;      // ahora se puede cambiar
+        public int StockMaximo { get; set; } = 100;    // automático, no se muestra
         public int CategoriaId { get; set; }
-        public int ProveedorId { get; set; }
+        public int ProveedorId { get; set; }           // 0 = la API usa "Sin proveedor"
     }
 }

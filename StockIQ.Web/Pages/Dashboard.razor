@@ -1,144 +1,695 @@
 ﻿@page "/"
 @inject HttpClient Http
+@inject AuthService Auth
+@inject IJSRuntime JS
+@using System.Globalization
 
 <PageTitle>Dashboard — StockIQ</PageTitle>
 
-<h1>Dashboard de Inventario</h1>
+<style>
+    .dq {
+        background: #0f172a;
+        color: #e5e7eb;
+        border-radius: 18px;
+        padding: 28px;
+        font-family: Inter,system-ui,sans-serif;
+        --acc: #22d3ee;
+    }
 
-<div class="mb-4">
-    <a class="btn btn-success me-2" href="https://localhost:7119/api/Reportes/inventario/excel" target="_blank">
-        📥 Exportar Inventario Excel
-    </a>
-    <a class="btn btn-info" href="https://localhost:7119/api/Reportes/ventas/excel" target="_blank">
-        📥 Exportar Ventas Excel
-    </a>
+        .dq h1 {
+            margin: 0;
+            font-size: 26px;
+            color: #fff;
+        }
+
+    .dq-hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+    }
+
+    .dq-sub {
+        margin: 4px 0 0;
+        color: #a5b0c5;
+        font-size: 14px;
+    }
+
+    .dq-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .dq-pill {
+        background: #1b2542;
+        border-radius: 99px;
+        padding: 10px 16px;
+        font-size: 14px;
+    }
+
+    .dq-ghost {
+        border: 1px solid #33405f;
+        color: #e5e7eb;
+        background: transparent;
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 14px;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+        .dq-ghost:hover {
+            background: #1b2542;
+            color: #fff;
+        }
+
+    .dq-msg {
+        color: #a5b0c5;
+        margin: 8px 0;
+    }
+
+    .dq-muted {
+        color: #b7c0d4;
+        font-size: 13px;
+    }
+
+    /* Bloque destacado */
+    .dq-hero {
+        background: #1d1527;
+        border: 1px solid #4a2540;
+        border-radius: 18px;
+        padding: 22px;
+        margin-bottom: 14px;
+    }
+
+    .dq-hero-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .dq-hero h2 {
+        margin: 0 0 4px;
+        font-size: 18px;
+        color: #fff;
+    }
+
+    .dq-cta {
+        background: var(--acc);
+        color: #0b1020;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+    }
+
+        .dq-cta:hover {
+            filter: brightness(1.08);
+            color: #0b1020;
+        }
+
+    .dq-hero-grid {
+        display: grid;
+        grid-template-columns: repeat(3,1fr);
+        gap: 12px;
+        margin-top: 16px;
+    }
+
+    .dq-item {
+        background: #2a1a30;
+        border-radius: 14px;
+        padding: 16px;
+    }
+
+        .dq-item.bajo {
+            background: #2a2218;
+        }
+
+    .dq-nm {
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+    }
+
+    .dq-big {
+        font-size: 34px;
+        font-weight: 700;
+        color: #fca5a5;
+        margin: 4px 0 0;
+    }
+
+    .dq-item.bajo .dq-big {
+        color: #fcd34d;
+    }
+
+    .dq-rp {
+        font-size: 13px;
+        font-weight: 600;
+        color: #fff;
+        margin-top: 2px;
+    }
+
+    /* Barras */
+    .dq-track {
+        height: 6px;
+        background: #3a2c45;
+        border-radius: 99px;
+        overflow: hidden;
+        margin: 10px 0;
+    }
+
+        .dq-track.sm {
+            background: #222d4b;
+            margin: 0;
+            width: 120px;
+        }
+
+        .dq-track i {
+            display: block;
+            height: 100%;
+            border-radius: 99px;
+            transition: width .4s ease;
+        }
+
+            .dq-track i.critico {
+                background: #f87171;
+            }
+
+            .dq-track i.bajo {
+                background: #fbbf24;
+            }
+
+            .dq-track i.acc {
+                background: var(--acc);
+            }
+
+    /* Tarjetas */
+    .dq-kpis {
+        display: grid;
+        grid-template-columns: repeat(4,1fr);
+        gap: 14px;
+        margin-bottom: 14px;
+    }
+
+    .dq-card {
+        background: #151d33;
+        border: 1px solid #222d4b;
+        border-radius: 16px;
+        padding: 20px;
+    }
+
+        .dq-card h3 {
+            margin: 0 0 14px;
+            font-size: 16px;
+            color: #fff;
+        }
+
+    .dq-l {
+        font-size: 13px;
+        color: #a5b0c5;
+    }
+
+    .dq-v {
+        font-size: 26px;
+        font-weight: 700;
+        color: #fff;
+        margin: 6px 0 2px;
+    }
+
+    .dq-up {
+        color: #4ade80;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .dq-down {
+        color: #f87171;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .dq-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 14px;
+        margin-bottom: 14px;
+    }
+
+    /* Gráficos */
+    .dq-axis {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #a5b0c5;
+        margin-top: 6px;
+    }
+
+    .dq-donut-wrap {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+    }
+
+    .dq-legend {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-size: 14px;
+    }
+
+    .dq-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 8px;
+    }
+
+    /* Tabla y top 5 */
+    .dq-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+    }
+
+        .dq-tbl th {
+            text-align: left;
+            color: #a5b0c5;
+            font-weight: 500;
+            padding: 8px 8px 8px 0;
+            border-bottom: 1px solid #222d4b;
+        }
+
+        .dq-tbl td {
+            padding: 11px 8px 11px 0;
+            border-bottom: 1px solid #1b2542;
+            color: #e5e7eb;
+            background: transparent;
+        }
+
+    .dq-badge {
+        padding: 3px 10px;
+        border-radius: 99px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+        .dq-badge.critico {
+            background: #4c1d1d;
+            color: #fca5a5;
+        }
+
+        .dq-badge.bajo {
+            background: #4a3410;
+            color: #fcd34d;
+        }
+
+    .dq-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+        margin-bottom: 6px;
+    }
+
+    .dq-toptrack {
+        height: 6px;
+        background: #222d4b;
+        border-radius: 99px;
+        overflow: hidden;
+        margin-bottom: 14px;
+    }
+
+        .dq-toptrack i {
+            display: block;
+            height: 100%;
+            background: var(--acc);
+            border-radius: 99px;
+        }
+
+    @@media (max-width: 900px) {
+        .dq-hero-grid, .dq-kpis, .dq-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="dq">
+    <header class="dq-hd">
+        <div>
+            <h1>Dashboard</h1>
+            <p class="dq-sub">Resumen de tu negocio · @DateTime.Now.ToString("dd/MM/yyyy")</p>
+        </div>
+        <div class="dq-actions">
+            <span class="dq-pill">Últimos 30 días</span>
+            @if (Auth.EsAdmin)
+            {
+                <button class="dq-ghost" @onclick='() => Descargar("api/Reportes/inventario/excel", "inventario.xlsx")'>Exportar inventario</button>
+                <button class="dq-ghost" @onclick='() => Descargar("api/Reportes/ventas/excel", "ventas.xlsx")'>Exportar ventas</button>
+            }
+        </div>
+    </header>
+
+    @if (datos == null)
+    {
+        <p class="dq-msg">@(error ?? "Cargando...")</p>
+    }
+    else
+    {
+        <!-- Se agotan en menos de 7 días -->
+        <section class="dq-hero">
+            <div class="dq-hero-top">
+                <div>
+                    <h2>Se agotan en menos de 7 días</h2>
+                    <p class="dq-muted">Según el ritmo de tus ventas de los últimos 30 días</p>
+                </div>
+                <a class="dq-cta" href="prediccion">Ver predicción</a>
+            </div>
+
+            @if (datos.SeAgotan.Any())
+            {
+                <div class="dq-hero-grid">
+                    @foreach (var p in datos.SeAgotan)
+                    {
+                        <div class="dq-item @(p.Estado == "critico" ? "" : "bajo")">
+                            <div class="dq-nm">@p.Nombre</div>
+                            <div class="dq-big">@Dias(p.DiasCobertura ?? 0)</div>
+                            <div class="dq-track"><i class="@p.Estado" style="width:@BarraHero(p)%"></i></div>
+                            <div class="dq-muted">@p.StockActual u. en stock</div>
+                            @if (p.SugeridoReponer > 0)
+                            {
+                                <div class="dq-rp">Reponer ~@p.SugeridoReponer u.</div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="dq-msg">Ningún producto está en riesgo por ahora.</p>
+            }
+        </section>
+
+        <!-- Tarjetas -->
+        <section class="dq-kpis">
+            <div class="dq-card">
+                <span class="dq-l">Ventas del mes</span>
+                <div class="dq-v">@Dinero(datos.VentasMes)</div>
+                @if (datos.VariacionPct.HasValue)
+                {
+                    <span class="@(datos.VariacionPct >= 0 ? "dq-up" : "dq-down")">
+                        @(datos.VariacionPct >= 0 ? "▲" : "▼") @Pct(datos.VariacionPct.Value) vs mes anterior
+                    </span>
+                }
+                else
+                {
+                    <span class="dq-l">Sin datos del mes anterior</span>
+                }
+            </div>
+            <div class="dq-card">
+                <span class="dq-l">Ticket promedio</span>
+                <div class="dq-v">@Dinero(datos.TicketPromedio)</div>
+                <span class="dq-l">Por venta</span>
+            </div>
+            <div class="dq-card">
+                <span class="dq-l">Stock crítico</span>
+                <div class="dq-v" style="color:@(datos.StockCritico > 0 ? "#fca5a5" : "#86efac")">@datos.StockCritico</div>
+                <span class="dq-l">Productos para reponer</span>
+            </div>
+            <div class="dq-card">
+                <span class="dq-l">Valor del inventario</span>
+                <div class="dq-v">@Dinero(datos.ValorInventario)</div>
+                <span class="dq-l">A precio de venta</span>
+            </div>
+        </section>
+
+        <!-- Ventas 30 días + canales -->
+        <section class="dq-grid">
+            <div class="dq-card">
+                <h3>Ventas · últimos 30 días</h3>
+                @if (datos.Ventas30Dias.All(p => p.Total == 0))
+                {
+                    <p class="dq-msg">Todavía no hay ventas en este período.</p>
+                }
+                else
+                {
+                    <svg viewBox="0 0 640 220" style="width:100%;height:auto" role="img" aria-label="Gráfico de ventas diarias de los últimos 30 días">
+                        <line x1="0" y1="@F(Y(MaxVenta))" x2="640" y2="@F(Y(MaxVenta))" stroke="#222d4b" />
+                        <line x1="0" y1="@F(Y(MaxVenta / 2))" x2="640" y2="@F(Y(MaxVenta / 2))" stroke="#222d4b" />
+                        <line x1="0" y1="@F(Y(0))" x2="640" y2="@F(Y(0))" stroke="#222d4b" />
+                        <path d="@AreaPath" fill="#22d3ee" fill-opacity=".18" />
+                        <path d="@LineaPath" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linejoin="round" />
+                        @for (var i = 0; i < datos.Ventas30Dias.Count; i++)
+                        {
+                            var pt = datos.Ventas30Dias[i];
+                            <circle cx="@F(X(i))" cy="@F(Y(pt.Total))" r="7" fill="transparent">
+                                <title>@pt.Fecha.ToString("dd/MM"): @Dinero(pt.Total)</title>
+                            </circle>
+                        }
+                    </svg>
+                    <div class="dq-axis">
+                        <span>@datos.Ventas30Dias.First().Fecha.ToString("dd/MM")</span>
+                        <span>@datos.Ventas30Dias.Last().Fecha.ToString("dd/MM")</span>
+                    </div>
+                }
+            </div>
+
+            <div class="dq-card">
+                <h3>Ventas por canal</h3>
+                @if (Segmentos.Count == 0)
+                {
+                    <p class="dq-msg">Todavía no hay ventas en este período.</p>
+                }
+                else
+                {
+                    <div class="dq-donut-wrap">
+                        <svg viewBox="0 0 120 120" width="130" height="130" role="img" aria-label="Distribución de ventas por canal">
+                            <g style="transform:rotate(-90deg);transform-origin:60px 60px">
+                                @foreach (var s in Segmentos)
+                                {
+                                    <circle cx="60" cy="60" r="46" fill="none" stroke="@s.Color" stroke-width="16"
+                                            stroke-dasharray="@F(s.Largo) @F(Circunferencia)" stroke-dashoffset="@F(-s.Offset)" />
+                                }
+                            </g>
+                        </svg>
+                        <div class="dq-legend">
+                            @foreach (var s in Segmentos)
+                            {
+                                <div><span class="dq-dot" style="background:@s.Color"></span>@s.Nombre · @Pct(s.Porcentaje)</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- Estado de stock + Top 5 -->
+        <section class="dq-grid">
+            <div class="dq-card">
+                <h3>Estado de stock</h3>
+                @if (!datos.AlertasStock.Any())
+                {
+                    <p class="dq-msg">Todo en orden: no hay productos con stock bajo.</p>
+                }
+                else
+                {
+                    <table class="dq-tbl">
+                        <thead>
+                            <tr><th>Producto</th><th>Stock</th><th>Cobertura</th><th>Estado</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in datos.AlertasStock)
+                            {
+                                <tr>
+                                    <td>@a.Nombre</td>
+                                    <td>@a.StockActual u.</td>
+                                    <td><div class="dq-track sm"><i class="@a.Estado" style="width:@BarraTabla(a)%"></i></div></td>
+                                    <td><span class="dq-badge @a.Estado">@TextoEstado(a)</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+
+            <div class="dq-card">
+                <h3>Top 5 del mes</h3>
+                @if (!datos.TopProductos.Any())
+                {
+                    <p class="dq-msg">Todavía no hay ventas este mes.</p>
+                }
+                @foreach (var t in datos.TopProductos)
+                {
+                    <div class="dq-top"><span>@t.Nombre</span><b>@t.Unidades</b></div>
+                    <div class="dq-toptrack"><i style="width:@AnchoTop(t)%"></i></div>
+                }
+            </div>
+        </section>
+    }
 </div>
 
-@if (dashboard == null)
-{
-    <p>Cargando...</p>
-}
-else
-{
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card text-white bg-secondary">
-                <div class="card-body">
-                    <h5 class="card-title">Total Productos</h5>
-                    <p class="card-text fs-3">@dashboard.TotalProductos</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-danger">
-                <div class="card-body">
-                    <h5 class="card-title">🔴 Críticos</h5>
-                    <p class="card-text fs-3">@dashboard.ProductosCriticos</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-success">
-                <div class="card-body">
-                    <h5 class="card-title">🟢 Normales</h5>
-                    <p class="card-text fs-3">@dashboard.ProductosNormales</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-warning">
-                <div class="card-body">
-                    <h5 class="card-title">🟡 Sobre Stock</h5>
-                    <p class="card-text fs-3">@dashboard.ProductosSobreStock</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title">Ventas de hoy</h5>
-                    <p class="card-text fs-4">$@dashboard.TotalVentasHoy.ToString("N0")</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-body">
-                    <h5 class="card-title">Pedidos pendientes</h5>
-                    <p class="card-text fs-4">@dashboard.PedidosPendientes</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <h3>Estado del inventario</h3>
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
-            <tr>
-                <th>Producto</th>
-                <th>Stock Actual</th>
-                <th>Stock Mínimo</th>
-                <th>Stock Máximo</th>
-                <th>Estado</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var item in dashboard.Semaforos)
-            {
-                <tr>
-                    <td>@item.Nombre</td>
-                    <td>@item.StockActual</td>
-                    <td>@item.StockMinimo</td>
-                    <td>@item.StockMaximo</td>
-                    <td>
-                        @if (item.Estado == "Critico")
-                        {
-                            <span class="badge bg-danger">🔴 Crítico</span>
-                        }
-                        else if (item.Estado == "SobreStock")
-                        {
-                            <span class="badge bg-warning text-dark">🟡 Sobre Stock</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-success">🟢 Normal</span>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
-
 @code {
-    private DashboardDto? dashboard;
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private const double Ancho = 640, Alto = 220, Margen = 24;
+    private const double Circunferencia = 289.03;   // 2 * pi * 46
+    private static readonly string[] Colores = { "#22d3ee", "#818cf8", "#fbbf24", "#34d399" };
+
+    private DashboardDto? datos;
+    private string? error;
 
     protected override async Task OnInitializedAsync()
     {
-        dashboard = await Http.GetFromJsonAsync<DashboardDto>("api/Dashboard");
+        try
+        {
+            datos = await Http.GetFromJsonAsync<DashboardDto>("api/Dashboard");
+        }
+        catch
+        {
+            error = "No se pudieron cargar los datos del dashboard.";
+        }
     }
 
+    // ---------- Formato ----------
+    private static string F(double v) => v.ToString("0.##", Inv);
+
+    private static string Dinero(decimal v) => "$ " + v.ToString("N0", Inv).Replace(",", ".");
+
+    private static string Pct(decimal v) => Math.Abs(v).ToString("0.#", Inv).Replace('.', ',') + "%";
+
+    private static string Pct(double v) => v.ToString("0.#", Inv).Replace('.', ',') + "%";
+
+    private static string Dias(int d) => d == 1 ? "1 día" : $"{d} días";
+
+    private static string TextoEstado(ProductoAlertaDto a) =>
+        (a.Estado == "critico" ? "Crítico" : "Bajo")
+        + (a.DiasCobertura.HasValue ? $" · ~{Dias(a.DiasCobertura.Value)}" : "");
+
+    // ---------- Barras ----------
+    private static int BarraHero(ProductoAlertaDto a) =>
+        (int)Math.Clamp((a.DiasCobertura ?? 0) * 100.0 / 14, 4, 100);
+
+    private static int BarraTabla(ProductoAlertaDto a)
+    {
+        if (a.DiasCobertura.HasValue) return (int)Math.Clamp(a.DiasCobertura.Value * 100.0 / 30, 4, 100);
+        return (int)Math.Clamp(a.StockActual * 100.0 / Math.Max(1, a.StockMinimo * 2), 4, 100);
+    }
+
+    private int AnchoTop(TopProductoDto t)
+    {
+        var max = datos!.TopProductos.Max(x => x.Unidades);
+        return max == 0 ? 0 : (int)(t.Unidades * 100.0 / max);
+    }
+
+    // ---------- Gráfico de ventas (SVG) ----------
+    private decimal MaxVenta => Math.Max(1, datos!.Ventas30Dias.Max(p => p.Total));
+
+    private double X(int i)
+    {
+        var n = datos!.Ventas30Dias.Count;
+        return n <= 1 ? 0 : i * Ancho / (n - 1);
+    }
+
+    private double Y(decimal v) => Alto - Margen - (double)v / (double)MaxVenta * (Alto - 2 * Margen);
+
+    private string LineaPath
+    {
+        get
+        {
+            var partes = datos!.Ventas30Dias.Select((p, i) => $"{(i == 0 ? "M" : "L")} {F(X(i))},{F(Y(p.Total))}");
+            return string.Join(" ", partes);
+        }
+    }
+
+    private string AreaPath => $"{LineaPath} L {F(Ancho)},{F(Alto)} L 0,{F(Alto)} Z";
+
+    // ---------- Torta de canales ----------
+    private record Segmento(string Nombre, string Color, double Largo, double Offset, double Porcentaje);
+
+    private List<Segmento> Segmentos
+    {
+        get
+        {
+            var lista = new List<Segmento>();
+            var total = datos!.VentasPorCanal.Sum(c => c.Total);
+            if (total <= 0) return lista;
+
+            double acumulado = 0;
+            for (var i = 0; i < datos.VentasPorCanal.Count; i++)
+            {
+                var c = datos.VentasPorCanal[i];
+                var porcentaje = (double)(c.Total / total) * 100;
+                var largo = porcentaje * Circunferencia / 100;
+                lista.Add(new Segmento(c.Canal, Colores[i % Colores.Length], largo, acumulado, porcentaje));
+                acumulado += largo;
+            }
+            return lista;
+        }
+    }
+
+    // ---------- Descarga de Excel (solo Admin) ----------
+    private async Task Descargar(string ruta, string nombre)
+    {
+        try
+        {
+            var resp = await Http.GetAsync(ruta);
+            if (!resp.IsSuccessStatusCode) return;
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync();
+            await JS.InvokeVoidAsync("descargarArchivo", nombre, Convert.ToBase64String(bytes));
+        }
+        catch { }
+    }
+
+    // ---------- Modelos ----------
     public class DashboardDto
     {
-        public int TotalProductos { get; set; }
-        public int ProductosCriticos { get; set; }
-        public int ProductosNormales { get; set; }
-        public int ProductosSobreStock { get; set; }
         public decimal TotalVentasHoy { get; set; }
-        public int PedidosPendientes { get; set; }
-        public List<ProductoSemaforoDto> Semaforos { get; set; } = new();
+        public decimal VentasMes { get; set; }
+        public decimal? VariacionPct { get; set; }
+        public decimal TicketPromedio { get; set; }
+        public int StockCritico { get; set; }
+        public decimal ValorInventario { get; set; }
+        public List<PuntoVentaDto> Ventas30Dias { get; set; } = new();
+        public List<CanalDto> VentasPorCanal { get; set; } = new();
+        public List<TopProductoDto> TopProductos { get; set; } = new();
+        public List<ProductoAlertaDto> AlertasStock { get; set; } = new();
+        public List<ProductoAlertaDto> SeAgotan { get; set; } = new();
     }
 
-    public class ProductoSemaforoDto
+    public class PuntoVentaDto
+    {
+        public DateTime Fecha { get; set; }
+        public decimal Total { get; set; }
+    }
+
+    public class CanalDto
+    {
+        public string Canal { get; set; } = string.Empty;
+        public decimal Total { get; set; }
+    }
+
+    public class TopProductoDto
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public int Unidades { get; set; }
+    }
+
+    public class ProductoAlertaDto
     {
         public int Id { get; set; }
         public string Nombre { get; set; } = string.Empty;
         public int StockActual { get; set; }
         public int StockMinimo { get; set; }
-        public int StockMaximo { get; set; }
-        public string Estado { get; set; } = string.Empty;
+        public int? DiasCobertura { get; set; }
+        public int SugeridoReponer { get; set; }
+        public string Estado { get; set; } = "critico";
     }
 }
