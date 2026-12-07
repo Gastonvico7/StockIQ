@@ -23,6 +23,13 @@ namespace StockIQ.Application.Features.Movimientos.Commands
             if (producto == null)
                 throw new Exception("Producto no encontrado.");
 
+            // La cantidad no puede ser negativa; en ingresos y egresos tiene que ser mayor a 0
+            if (request.Cantidad < 0)
+                throw new Exception("La cantidad no puede ser negativa.");
+
+            if (request.Tipo != TipoMovimiento.Ajuste && request.Cantidad == 0)
+                throw new Exception("La cantidad debe ser mayor a 0.");
+
             // RN10: ajuste manual requiere motivo obligatorio
             if (request.Tipo == TipoMovimiento.Ajuste && string.IsNullOrWhiteSpace(request.Motivo))
                 throw new Exception("El motivo es obligatorio para ajustes de stock.");
@@ -31,13 +38,24 @@ namespace StockIQ.Application.Features.Movimientos.Commands
             if (request.Tipo == TipoMovimiento.Egreso && producto.StockActual - request.Cantidad < 0)
                 throw new Exception("Stock insuficiente. No se puede registrar el egreso.");
 
+            var stockAnterior = producto.StockActual;
+            var motivo = request.Motivo?.Trim();
+
             // Actualizar stock según tipo de movimiento
             if (request.Tipo == TipoMovimiento.Ingreso)
+            {
                 producto.StockActual += request.Cantidad;
+            }
             else if (request.Tipo == TipoMovimiento.Egreso)
+            {
                 producto.StockActual -= request.Cantidad;
+            }
             else if (request.Tipo == TipoMovimiento.Ajuste)
+            {
                 producto.StockActual = request.Cantidad;
+                // En un ajuste, la cantidad es el stock final: se deja anotado de cuánto a cuánto cambió
+                motivo = $"{motivo} (stock {stockAnterior} → {request.Cantidad})";
+            }
 
             producto.FechaModificacion = DateTime.UtcNow;
 
@@ -47,7 +65,7 @@ namespace StockIQ.Application.Features.Movimientos.Commands
                 ProductoId = request.ProductoId,
                 Tipo = request.Tipo,
                 Cantidad = request.Cantidad,
-                Motivo = request.Motivo,
+                Motivo = motivo,
                 UsuarioResponsable = request.UsuarioResponsable
             };
 

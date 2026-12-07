@@ -1,0 +1,381 @@
+﻿@page "/movimientos"
+@inject HttpClient Http
+
+<PageTitle>Movimientos — StockIQ</PageTitle>
+
+<h1>Movimientos de stock</h1>
+
+<button class="btn btn-primary mb-3" @onclick="Nuevo">+ Ingresar mercadería / ajustar stock</button>
+
+@if (!string.IsNullOrEmpty(mensajeOk))
+{
+    <div class="alert alert-success">@mensajeOk</div>
+}
+
+@if (!string.IsNullOrEmpty(errorGeneral))
+{
+    <div class="alert alert-danger">@errorGeneral</div>
+}
+
+@if (movimientos == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <div class="row g-2 mb-3">
+        <div class="col-md-4">
+            <input class="form-control" placeholder="Buscar por producto, motivo o usuario..."
+                   @bind="Busqueda" @bind:event="oninput" />
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="TipoFiltro">
+                <option value="">Todos los tipos</option>
+                <option value="Ingreso">Ingresos</option>
+                <option value="Egreso">Egresos (ventas)</option>
+                <option value="Ajuste">Ajustes</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" @bind="ProductoFiltro">
+                <option value="">Todos los productos</option>
+                @foreach (var n in NombresProductos)
+                {
+                    <option value="@n">@n</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-1">
+            <button class="btn btn-secondary w-100" @onclick="LimpiarFiltros" title="Quitar filtros">✕</button>
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="text-muted">No hay movimientos que coincidan con los filtros.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Producto</th>
+                        <th>Tipo</th>
+                        <th>Cantidad</th>
+                        <th>Motivo</th>
+                        <th>Usuario</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Visibles)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@m.FechaCreacion.AddHours(-3).ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@m.ProductoNombre</td>
+                            <td>
+                                @if (m.Tipo == "Ingreso")
+                                {
+                                    <span class="badge bg-success">Ingreso</span>
+                                }
+                                else if (m.Tipo == "Egreso")
+                                {
+                                    <span class="badge bg-danger">Egreso</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning text-dark">Ajuste</span>
+                                }
+                            </td>
+                            <td class="text-nowrap"><b>@Cantidad(m)</b></td>
+                            <td>@m.Motivo</td>
+                            <td>@m.UsuarioResponsable</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">
+                Mostrando @Desde–@Hasta de @Filtrados.Count movimientos
+                · En los ajustes, la cantidad es el stock final (=)
+            </span>
+
+            @if (TotalPaginas > 1)
+            {
+                <ul class="pagination mb-0">
+                    <li class="page-item @(PaginaActual == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual - 1">Anterior</button>
+                    </li>
+                    @for (var i = Inicio; i <= Fin; i++)
+                    {
+                        var n = i;
+                        <li class="page-item @(n == PaginaActual ? "active" : "")">
+                            <button class="page-link" @onclick="() => pagina = n">@n</button>
+                        </li>
+                    }
+                    <li class="page-item @(PaginaActual == TotalPaginas ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => pagina = PaginaActual + 1">Siguiente</button>
+                    </li>
+                </ul>
+            }
+        </div>
+    }
+}
+
+@* ---------- Ventana: ingresar mercadería / ajustar ---------- *@
+@if (mostrarModal)
+{
+    <div class="sq-backdrop" @onclick="Cerrar">
+        <div class="sq-modal" style="max-height:90vh;overflow-y:auto" @onclick:stopPropagation="true">
+            <h4>@(form.Tipo == 1 ? "Ingresar mercadería" : "Ajustar stock")</h4>
+            <div class="sq-sub">
+                @(form.Tipo == 1
+                            ? "Registrá la mercadería que llegó. Se suma al stock del producto."
+                            : "Corregí el stock cuando lo contado no coincide con el sistema. El motivo es obligatorio.")
+        </div>
+
+            <div class="sq-field">
+                <label>Tipo de movimiento</label>
+                <select class="form-select" @bind="form.Tipo">
+                    <option value="1">Ingreso de mercadería</option>
+                    <option value="3">Ajuste de stock</option>
+                </select>
+            </div>
+
+            <div class="sq-field">
+                <label>Producto</label>
+                <select class="form-select @(string.IsNullOrEmpty(errProducto) ? "" : "sq-invalid")"
+                        @bind="form.ProductoId">
+                    <option value="0">Seleccioná...</option>
+                @foreach (var p in productos)
+                    {
+                        <option value="@p.Id">@p.Codigo — @p.Nombre (stock: @p.StockActual)</option>
+                    }
+                </select>
+                @if (!string.IsNullOrEmpty(errProducto))
+                {
+                    <div class="sq-err">@errProducto</div>
+                }
+            </div>
+
+            <div class="sq-field">
+                <label>@(form.Tipo == 1 ? "Cantidad que ingresa" : "Stock real (nuevo total)")</label>
+                <input type="number" class="form-control @(string.IsNullOrEmpty(errCantidad) ? "" : "sq-invalid")"
+                       @bind="form.Cantidad" />
+                @if (!string.IsNullOrEmpty(errCantidad))
+                {
+                    <div class="sq-err">@errCantidad</div>
+                }
+            </div>
+
+            @if (ProductoElegido != null && form.Tipo == 1 && form.Cantidad > 0)
+            {
+                <div class="sq-sub" style="margin-top:-6px">
+                    Stock actual: @ProductoElegido.StockActual → quedará en <b>@(ProductoElegido.StockActual + form.Cantidad)</b>
+                </div>
+            }
+
+            <div class="sq-field">
+                <label>@(form.Tipo == 1 ? "Motivo o remito (opcional)" : "Motivo (obligatorio)")</label>
+                <input class="form-control @(string.IsNullOrEmpty(errMotivo) ? "" : "sq-invalid")"
+                       @bind="form.Motivo" @bind:event="oninput"
+                       placeholder="@(form.Tipo == 1 ? "Ej: Compra a proveedor, remito 0001-1234" : "Ej: Producto dañado, conteo de inventario")" />
+                @if (!string.IsNullOrEmpty(errMotivo))
+                {
+                    <div class="sq-err">@errMotivo</div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorModal))
+            {
+                <div class="alert alert-danger">@errorModal</div>
+            }
+
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="Cerrar">Cancelar</button>
+                <button class="btn btn-primary" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando..." : "Guardar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const int TamanoPagina = 10;
+
+    private List<MovimientoDto>? movimientos;
+    private List<ProductoDto> productos = new();
+    private MovimientoForm form = new();
+    private bool mostrarModal;
+    private bool guardando;
+
+    private string? mensajeOk;
+    private string? errorGeneral;
+    private string? errorModal;
+    private string? errProducto, errCantidad, errMotivo;
+
+    // Filtros y paginado
+    private int pagina = 1;
+    private string busqueda = string.Empty;
+    private string tipoFiltro = string.Empty;
+    private string productoFiltro = string.Empty;
+
+    private string Busqueda { get => busqueda; set { busqueda = value; pagina = 1; } }
+    private string TipoFiltro { get => tipoFiltro; set { tipoFiltro = value; pagina = 1; } }
+    private string ProductoFiltro { get => productoFiltro; set { productoFiltro = value; pagina = 1; } }
+
+    private ProductoDto? ProductoElegido => productos.FirstOrDefault(p => p.Id == form.ProductoId);
+
+    private List<string> NombresProductos =>
+        (movimientos ?? new()).Select(m => m.ProductoNombre).Distinct().OrderBy(n => n).ToList();
+
+    private List<MovimientoDto> Filtrados =>
+        (movimientos ?? new())
+            .Where(m => string.IsNullOrWhiteSpace(busqueda)
+                        || m.ProductoNombre.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || (m.Motivo ?? "").Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                        || m.UsuarioResponsable.Contains(busqueda, StringComparison.OrdinalIgnoreCase))
+            .Where(m => string.IsNullOrEmpty(tipoFiltro) || m.Tipo == tipoFiltro)
+            .Where(m => string.IsNullOrEmpty(productoFiltro) || m.ProductoNombre == productoFiltro)
+            .ToList();
+
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(Filtrados.Count / (double)TamanoPagina));
+    private int PaginaActual => Math.Min(pagina, TotalPaginas);
+    private List<MovimientoDto> Visibles => Filtrados.Skip((PaginaActual - 1) * TamanoPagina).Take(TamanoPagina).ToList();
+    private int Desde => Filtrados.Count == 0 ? 0 : (PaginaActual - 1) * TamanoPagina + 1;
+    private int Hasta => (PaginaActual - 1) * TamanoPagina + Visibles.Count;
+    private int Inicio => Math.Max(1, Math.Min(PaginaActual - 2, TotalPaginas - 4));
+    private int Fin => Math.Min(TotalPaginas, Inicio + 4);
+
+    private static string Cantidad(MovimientoDto m) =>
+        m.Tipo == "Ingreso" ? $"+{m.Cantidad}"
+        : m.Tipo == "Egreso" ? $"-{m.Cantidad}"
+        : $"= {m.Cantidad}";
+
+    private void LimpiarFiltros()
+    {
+        busqueda = tipoFiltro = productoFiltro = string.Empty;
+        pagina = 1;
+    }
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    private async Task Cargar()
+    {
+        try
+        {
+            movimientos = await Http.GetFromJsonAsync<List<MovimientoDto>>("api/Movimientos") ?? new();
+            productos = (await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new())
+                .OrderBy(p => p.Nombre).ToList();
+        }
+        catch
+        {
+            movimientos ??= new();
+            errorGeneral = "No se pudieron cargar los movimientos.";
+        }
+    }
+
+    private void Nuevo()
+    {
+        form = new();
+        LimpiarErrores();
+        mensajeOk = null;
+        mostrarModal = true;
+    }
+
+    private void Cerrar() => mostrarModal = false;
+
+    private void LimpiarErrores()
+    {
+        errProducto = errCantidad = errMotivo = errorModal = null;
+    }
+
+    private bool Validar()
+    {
+        LimpiarErrores();
+        if (form.ProductoId == 0) errProducto = "Elegí un producto.";
+
+        if (form.Tipo == 1 && form.Cantidad <= 0) errCantidad = "La cantidad debe ser mayor a 0.";
+        if (form.Tipo == 3 && form.Cantidad < 0) errCantidad = "El stock no puede ser negativo.";
+
+        if (form.Tipo == 3 && string.IsNullOrWhiteSpace(form.Motivo))
+            errMotivo = "El motivo es obligatorio en los ajustes.";
+
+        return errProducto == null && errCantidad == null && errMotivo == null;
+    }
+
+    private async Task Guardar()
+    {
+        if (!Validar()) return;
+
+        var motivo = form.Motivo?.Trim();
+        if (form.Tipo == 1 && string.IsNullOrWhiteSpace(motivo))
+            motivo = "Ingreso de mercadería";
+
+        guardando = true;
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("api/Movimientos", new
+            {
+                productoId = form.ProductoId,
+                tipo = form.Tipo,
+                cantidad = form.Cantidad,
+                motivo = motivo
+            });
+
+            if (resp.IsSuccessStatusCode)
+            {
+                var nombre = ProductoElegido?.Nombre ?? "el producto";
+                mensajeOk = form.Tipo == 1
+                    ? $"Ingreso registrado: +{form.Cantidad} de {nombre}."
+                    : $"Ajuste registrado: {nombre} quedó con {form.Cantidad} unidades.";
+                mostrarModal = false;
+                errorGeneral = null;
+                await Cargar();
+            }
+            else
+            {
+                var detalle = await resp.Content.ReadAsStringAsync();
+                errorModal = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo registrar el movimiento."
+                    : detalle.Trim('"');
+            }
+        }
+        catch
+        {
+            errorModal = "No se pudo conectar con el servidor.";
+        }
+        guardando = false;
+    }
+
+    public class MovimientoDto
+    {
+        public int Id { get; set; }
+        public string ProductoNombre { get; set; } = string.Empty;
+        public string Tipo { get; set; } = string.Empty;
+        public int Cantidad { get; set; }
+        public string? Motivo { get; set; }
+        public string UsuarioResponsable { get; set; } = string.Empty;
+        public DateTime FechaCreacion { get; set; }
+    }
+
+    public class ProductoDto
+    {
+        public int Id { get; set; }
+        public string Codigo { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public int StockActual { get; set; }
+    }
+
+    public class MovimientoForm
+    {
+        public int ProductoId { get; set; }
+        public int Tipo { get; set; } = 1;   // 1 = Ingreso, 3 = Ajuste
+        public int Cantidad { get; set; }
+        public string? Motivo { get; set; }
+    }
+}
