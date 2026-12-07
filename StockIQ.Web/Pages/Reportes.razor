@@ -201,8 +201,8 @@
     private int? invCantidad;
 
     // Ventas: por defecto, hoy y solo activas
-    private DateTime vDesde = DateTime.UtcNow.Date;
-    private DateTime vHasta = DateTime.UtcNow.Date;
+    private DateTime vDesde = DateTime.UtcNow.AddHours(-3).Date;
+    private DateTime vHasta = DateTime.UtcNow.AddHours(-3).Date;
     private string vEstado = "Activa";
     private string vCanal = string.Empty;
     private int? vCantidad;
@@ -274,14 +274,14 @@
 
     private async Task Periodo(int diasAtras)
     {
-        vHasta = DateTime.UtcNow.Date;
+        vHasta = DateTime.UtcNow.AddHours(-3).Date;
         vDesde = vHasta.AddDays(-diasAtras);
         await ContarVentas();
     }
 
     private async Task PeriodoMes()
     {
-        vHasta = DateTime.UtcNow.Date;
+        vHasta = DateTime.UtcNow.AddHours(-3).Date;
         vDesde = new DateTime(vHasta.Year, vHasta.Month, 1);
         await ContarVentas();
     }

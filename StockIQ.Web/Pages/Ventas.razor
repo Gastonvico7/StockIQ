@@ -122,7 +122,7 @@ else
                     {
                         <tr style="opacity:@(v.Estado == "Activa" ? "1" : ".55")">
                             <td>#@v.Id</td>
-                            <td class="text-nowrap">@v.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="text-nowrap">@v.FechaCreacion.AddHours(-3).ToString("dd/MM/yyyy HH:mm")</td>
                             <td>@(string.IsNullOrWhiteSpace(v.ClienteNombre) ? "Sin nombre" : v.ClienteNombre)</td>
                             <td>@v.UsuarioVendedor</td>
                             <td>
@@ -368,7 +368,7 @@ else
 
     private (DateTime? Desde, DateTime? Hasta) RangoActual()
     {
-        var hoy = DateTime.UtcNow.Date;   // mismo criterio de "hoy" que el Dashboard
+        var hoy = DateTime.UtcNow.AddHours(-3).Date;   // mismo criterio de "hoy" que el Dashboard
         return periodo switch
         {
             "hoy" => (hoy, FinDelDia(hoy)),
@@ -430,8 +430,8 @@ else
         {
             var (desde, hasta) = RangoActual();
             var partes = new List<string>();
-            if (desde != null) partes.Add("fechaDesde=" + Uri.EscapeDataString(desde.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
-            if (hasta != null) partes.Add("fechaHasta=" + Uri.EscapeDataString(hasta.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
+            if (desde != null) partes.Add("fechaDesde=" + Uri.EscapeDataString(desde.Value.AddHours(3).ToString("yyyy-MM-ddTHH:mm:ss")));
+            if (hasta != null) partes.Add("fechaHasta=" + Uri.EscapeDataString(hasta.Value.AddHours(3).ToString("yyyy-MM-ddTHH:mm:ss")));
             var url = "api/Ventas" + (partes.Count > 0 ? "?" + string.Join("&", partes) : "");
 
             ventas = await Http.GetFromJsonAsync<List<VentaDto>>(url) ?? new();

@@ -1,11 +1,11 @@
-﻿using ClosedXML.Excel;
+﻿using StockIQ.Application;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StockIQ.Domain.Entities;
 using StockIQ.Domain.Enums;
 using StockIQ.Infrastructure.Persistence.Data;
-
 namespace StockIQ.API.Controllers
 {
     [Authorize(Roles = "Admin")]
@@ -53,12 +53,12 @@ namespace StockIQ.API.Controllers
         {
             if (desde.HasValue)
             {
-                var d = desde.Value.Date;
+                var d = HoraLocal.AUtc(desde.Value.Date);
                 q = q.Where(v => v.FechaCreacion >= d);
             }
             if (hasta.HasValue)
             {
-                var fin = hasta.Value.Date.AddDays(1);
+                var fin = HoraLocal.AUtc(hasta.Value.Date.AddDays(1));
                 q = q.Where(v => v.FechaCreacion < fin);
             }
             if (!string.IsNullOrEmpty(estado) && Enum.TryParse<EstadoVenta>(estado, out var e))
@@ -213,7 +213,7 @@ namespace StockIQ.API.Controllers
                 if (activa) { totalVendido += v.Total; activas++; }
 
                 sheet.Cell(fila, 1).Value = v.Id;
-                sheet.Cell(fila, 2).Value = v.FechaCreacion;
+                sheet.Cell(fila, 2).Value = HoraLocal.ALocal(v.FechaCreacion);
                 sheet.Cell(fila, 3).Value = string.IsNullOrWhiteSpace(v.ClienteNombre) ? "Sin nombre" : v.ClienteNombre;
                 sheet.Cell(fila, 4).Value = v.UsuarioVendedor;
                 sheet.Cell(fila, 5).Value = NombreCanal(v.Canal);
@@ -252,7 +252,7 @@ namespace StockIQ.API.Controllers
                     subtotalTotal += subtotal;
 
                     detalle.Cell(f2, 1).Value = v.Id;
-                    detalle.Cell(f2, 2).Value = v.FechaCreacion;
+                    detalle.Cell(f2, 2).Value = HoraLocal.ALocal(v.FechaCreacion);
                     detalle.Cell(f2, 3).Value = d.Producto?.Nombre ?? "";
                     detalle.Cell(f2, 4).Value = d.Cantidad;
                     detalle.Cell(f2, 5).Value = d.PrecioUnitario;
@@ -308,7 +308,7 @@ namespace StockIQ.API.Controllers
 
             sheet.Range(2, 1, 2, n).Merge();
             var s = sheet.Cell(2, 1);
-            s.Value = $"{filtros} · Generado el {DateTime.Now:dd/MM/yyyy HH:mm}";
+            s.Value = $"{filtros} · Generado el {HoraLocal.Ahora:dd/MM/yyyy HH:mm}";
             s.Style.Font.Italic = true;
             s.Style.Font.FontColor = XLColor.DimGray;
 
@@ -348,7 +348,7 @@ namespace StockIQ.API.Controllers
         {
             using var stream = new MemoryStream();
             workbook.SaveAs(stream);
-            var fileName = $"StockIQ_{nombre}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+            var fileName = $"StockIQ_{nombre}_{HoraLocal.Ahora:yyyyMMdd_HHmm}.xlsx";
             return File(stream.ToArray(), TipoExcel, fileName);
         }
     }

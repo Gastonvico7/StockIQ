@@ -17,15 +17,26 @@
         </select>
     </div>
     <div class="col-md-3">
-        <button class="btn btn-primary w-100" @onclick="Calcular" disabled="@calculando">
-            @(calculando ? $"Calculando {progreso} de {total}..." : "Recalcular predicción")
+        <button class="btn btn-primary w-100" @onclick="Recalcular" disabled="@calculando">
+            @(calculando ? "Calculando..." : "Recalcular predicción")
         </button>
+    </div>
+    <div class="col-md-6">
+        @if (calculadoEn != null && !calculando)
+        {
+            <span class="text-muted small">Última actualización: @calculadoEn.Value.ToString("HH:mm:ss")</span>
+        }
     </div>
 </div>
 
 @if (!string.IsNullOrEmpty(errorGeneral))
 {
     <div class="alert alert-danger">@errorGeneral</div>
+}
+
+@if (calculando)
+{
+    <p class="text-muted">Calculando la predicción de todos los productos...</p>
 }
 
 @* ---------- Resumen ---------- *@
@@ -150,18 +161,15 @@ else if (filas.Count > 0)
 
 @code {
     private const int TamanoPagina = 10;
-    private const int Simultaneos = 4;   // cuántos productos se calculan a la vez
 
     private static readonly string[] Meses =
         { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
           "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
 
-    private List<ProductoDto> productos = new();
     private List<PrediccionDto> filas = new();
     private int mes = DateTime.Now.Month;
     private bool calculando;
-    private int progreso;
-    private int total;
+    private DateTime? calculadoEn;
     private string? errorGeneral;
 
     // Filtros y paginado
@@ -218,86 +226,42 @@ else if (filas.Count > 0)
         pagina = 1;
     }
 
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            productos = await Http.GetFromJsonAsync<List<ProductoDto>>("api/Productos") ?? new();
-        }
-        catch
-        {
-            errorGeneral = "No se pudieron cargar los productos.";
-            return;
-        }
-        await Calcular();
-    }
+    // Al abrir la pantalla se usa lo ya calculado (si lo hay): aparece al instante
+    protected override async Task OnInitializedAsync() => await Cargar(false);
 
     private async Task CambiarMes(ChangeEventArgs e)
     {
         if (int.TryParse(e.Value?.ToString(), out var m))
         {
             mes = m;
-            await Calcular();
+            await Cargar(false);
         }
     }
 
-    private async Task Calcular()
+    // El botón vuelve a calcular todo desde cero
+    private async Task Recalcular() => await Cargar(true);
+
+    private async Task Cargar(bool forzar)
     {
         if (calculando) return;
 
         calculando = true;
         errorGeneral = null;
-        progreso = 0;
-        total = productos.Count;
-        filas = new();
         pagina = 1;
         StateHasChanged();
 
-        var mesCalculo = mes;
-        using var limite = new SemaphoreSlim(Simultaneos);
-
-        // Se piden varios productos a la vez (hasta "Simultaneos") y cada fila aparece apenas llega
-        var tareas = productos.Select(async p =>
+        try
         {
-            await limite.WaitAsync();
-            try
-            {
-                PrediccionDto fila;
-                try
-                {
-                    var r = await Http.GetFromJsonAsync<PrediccionDto>(
-                        $"api/Prediccion?productoId={p.Id}&mes={mesCalculo}");
-
-                    fila = r ?? new PrediccionDto { DatosInsuficientes = true };
-                }
-                catch
-                {
-                    fila = new PrediccionDto { DatosInsuficientes = true };
-                }
-
-                fila.ProductoId = p.Id;
-                fila.ProductoNombre = p.Nombre;   // se toma siempre de la lista de productos
-                fila.StockActual = p.StockActual;
-                filas.Add(fila);
-            }
-            finally
-            {
-                limite.Release();
-                progreso++;
-                StateHasChanged();
-            }
-        }).ToList();
-
-        await Task.WhenAll(tareas);
+            var url = $"api/Prediccion/todas?mes={mes}&forzar={(forzar ? "true" : "false")}";
+            filas = await Http.GetFromJsonAsync<List<PrediccionDto>>(url) ?? new();
+            calculadoEn = DateTime.Now;
+        }
+        catch
+        {
+            errorGeneral = "No se pudo calcular la predicción. Intentá de nuevo.";
+        }
 
         calculando = false;
-    }
-
-    public class ProductoDto
-    {
-        public int Id { get; set; }
-        public string Nombre { get; set; } = string.Empty;
-        public int StockActual { get; set; }
     }
 
     public class PrediccionDto

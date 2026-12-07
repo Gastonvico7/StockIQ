@@ -23,7 +23,8 @@ namespace StockIQ.Application.Features.Dashboard.Queries
         {
             var ct = cancellationToken;
 
-            var hoy = DateTime.UtcNow.Date;
+            // Fechas en hora argentina
+            var hoy = HoraLocal.Hoy;
             var inicioMes = new DateTime(hoy.Year, hoy.Month, 1);
             var inicioMesAnterior = inicioMes.AddMonths(-1);
 
@@ -33,6 +34,14 @@ namespace StockIQ.Application.Features.Dashboard.Queries
 
             var desde30 = hoy.AddDays(-29);              // para el gráfico (incluye hoy)
             var desdeRitmo = hoy.AddDays(-DiasRitmo);    // para el ritmo de ventas (sin hoy)
+
+            // Las ventas se guardan en UTC: para consultar, los límites se pasan a UTC
+            var hoyUtc = HoraLocal.AUtc(hoy);
+            var inicioMesUtc = HoraLocal.AUtc(inicioMes);
+            var inicioMesAnteriorUtc = HoraLocal.AUtc(inicioMesAnterior);
+            var finComparacionUtc = HoraLocal.AUtc(finComparacion);
+            var desde30Utc = HoraLocal.AUtc(desde30);
+            var desdeRitmoUtc = HoraLocal.AUtc(desdeRitmo);
 
             var productos = await _context.Productos
                 .Where(p => p.Activo)
@@ -61,18 +70,18 @@ namespace StockIQ.Application.Features.Dashboard.Queries
 
             // ---- Ventas ----
             var totalVentasHoy = await ventasActivas
-                .Where(v => v.FechaCreacion >= hoy)
+                .Where(v => v.FechaCreacion >= hoyUtc)
                 .SumAsync(v => (decimal?)v.Total, ct) ?? 0;
 
             var ventasMes = await ventasActivas
-                .Where(v => v.FechaCreacion >= inicioMes)
+                .Where(v => v.FechaCreacion >= inicioMesUtc)
                 .SumAsync(v => (decimal?)v.Total, ct) ?? 0;
 
             var cantidadVentasMes = await ventasActivas
-                .CountAsync(v => v.FechaCreacion >= inicioMes, ct);
+                .CountAsync(v => v.FechaCreacion >= inicioMesUtc, ct);
 
             var ventasComparables = await ventasActivas
-                .Where(v => v.FechaCreacion >= inicioMesAnterior && v.FechaCreacion < finComparacion)
+                .Where(v => v.FechaCreacion >= inicioMesAnteriorUtc && v.FechaCreacion < finComparacionUtc)
                 .SumAsync(v => (decimal?)v.Total, ct) ?? 0;
 
             decimal? variacion = ventasComparables > 0
@@ -82,24 +91,28 @@ namespace StockIQ.Application.Features.Dashboard.Queries
             var ticket = cantidadVentasMes > 0 ? ventasMes / cantidadVentasMes : 0;
 
             // ---- Ventas por día (últimos 30 días, con los días sin ventas en 0) ----
-            var porDia = await ventasActivas
-                .Where(v => v.FechaCreacion >= desde30)
-                .GroupBy(v => v.FechaCreacion.Date)
-                .Select(g => new { Fecha = g.Key, Total = g.Sum(v => v.Total) })
+            // Se agrupa por día argentino, no por día UTC
+            var ventasRecientes = await ventasActivas
+                .Where(v => v.FechaCreacion >= desde30Utc)
+                .Select(v => new { v.FechaCreacion, v.Total })
                 .ToListAsync(ct);
+
+            var porDia = ventasRecientes
+                .GroupBy(v => HoraLocal.ALocal(v.FechaCreacion).Date)
+                .ToDictionary(g => g.Key, g => g.Sum(v => v.Total));
 
             var ventas30 = Enumerable.Range(0, 30)
                 .Select(i => desde30.AddDays(i))
                 .Select(d => new PuntoVentaDto
                 {
                     Fecha = d,
-                    Total = porDia.FirstOrDefault(x => x.Fecha == d)?.Total ?? 0
+                    Total = porDia.TryGetValue(d, out var totalDia) ? totalDia : 0
                 })
                 .ToList();
 
             // ---- Ventas por canal (últimos 30 días) ----
             var canalesRaw = await ventasActivas
-                .Where(v => v.FechaCreacion >= desde30)
+                .Where(v => v.FechaCreacion >= desde30Utc)
                 .GroupBy(v => v.Canal)
                 .Select(g => new { Canal = g.Key, Total = g.Sum(v => v.Total) })
                 .ToListAsync(ct);
@@ -112,7 +125,7 @@ namespace StockIQ.Application.Features.Dashboard.Queries
 
             // ---- Top 5 del mes (por unidades) ----
             var topRaw = await _context.VentaDetalles
-                .Where(d => d.Venta.Estado == EstadoVenta.Activa && d.Venta.FechaCreacion >= inicioMes)
+                .Where(d => d.Venta.Estado == EstadoVenta.Activa && d.Venta.FechaCreacion >= inicioMesUtc)
                 .GroupBy(d => new { d.ProductoId, d.Producto.Nombre })
                 .Select(g => new { g.Key.Nombre, Unidades = g.Sum(d => d.Cantidad) })
                 .OrderByDescending(x => x.Unidades)
@@ -126,8 +139,8 @@ namespace StockIQ.Application.Features.Dashboard.Queries
             // ---- Ritmo de ventas por producto (últimos 30 días) ----
             var vendidas = await _context.VentaDetalles
                 .Where(d => d.Venta.Estado == EstadoVenta.Activa
-                            && d.Venta.FechaCreacion >= desdeRitmo
-                            && d.Venta.FechaCreacion < hoy)
+                            && d.Venta.FechaCreacion >= desdeRitmoUtc
+                            && d.Venta.FechaCreacion < hoyUtc)
                 .GroupBy(d => d.ProductoId)
                 .Select(g => new { ProductoId = g.Key, Unidades = g.Sum(d => d.Cantidad) })
                 .ToListAsync(ct);
