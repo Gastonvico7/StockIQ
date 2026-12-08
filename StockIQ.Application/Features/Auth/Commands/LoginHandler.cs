@@ -25,9 +25,24 @@ namespace StockIQ.Application.Features.Auth.Commands
             if (user == null)
                 throw new Exception("Credenciales inválidas.");
 
+            // Cuenta bloqueada por demasiados intentos fallidos
+            if (await _userManager.IsLockedOutAsync(user))
+                throw new Exception("Demasiados intentos fallidos. La cuenta está bloqueada por 10 minutos.");
+
             var passwordValida = await _userManager.CheckPasswordAsync(user, request.Password);
             if (!passwordValida)
+            {
+                // Suma un intento fallido; al llegar a 5 la cuenta se bloquea
+                await _userManager.AccessFailedAsync(user);
+
+                if (await _userManager.IsLockedOutAsync(user))
+                    throw new Exception("Demasiados intentos fallidos. La cuenta está bloqueada por 10 minutos.");
+
                 throw new Exception("Credenciales inválidas.");
+            }
+
+            // Login correcto: se reinicia el contador de intentos fallidos
+            await _userManager.ResetAccessFailedCountAsync(user);
 
             var roles = await _userManager.GetRolesAsync(user);
             var rol = roles.FirstOrDefault() ?? "Empleado";

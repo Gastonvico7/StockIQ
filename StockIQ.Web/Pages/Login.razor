@@ -294,7 +294,7 @@
         if (ok)
             Nav.NavigateTo("/");
         else
-            error = "Email o contraseña incorrectos.";
+            error = Auth.UltimoError ?? "Email o contraseña incorrectos.";
 
         cargando = false;
     }

@@ -19,15 +19,35 @@ namespace StockIQ.Web.Services
         public string Rol { get; private set; } = string.Empty;
         public bool EsAdmin => string.Equals(Rol, "Admin", StringComparison.OrdinalIgnoreCase);
 
+        // Motivo del último intento de login fallido (para mostrarlo en pantalla)
+        public string? UltimoError { get; private set; }
+
         public async Task<bool> Login(string email, string password)
         {
-            var response = await _http.PostAsJsonAsync("api/Auth/login", new
-            {
-                email,
-                password
-            });
+            UltimoError = null;
 
-            if (!response.IsSuccessStatusCode) return false;
+            HttpResponseMessage response;
+            try
+            {
+                response = await _http.PostAsJsonAsync("api/Auth/login", new
+                {
+                    email,
+                    password
+                });
+            }
+            catch
+            {
+                UltimoError = "No se pudo conectar con el servidor.";
+                return false;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var detalle = await response.Content.ReadAsStringAsync();
+                if (detalle.Contains("bloqueada", StringComparison.OrdinalIgnoreCase))
+                    UltimoError = "Demasiados intentos fallidos. La cuenta está bloqueada por 10 minutos.";
+                return false;
+            }
 
             var resultado = await response.Content.ReadFromJsonAsync<LoginResponse>();
             if (resultado == null) return false;
