@@ -1,11 +1,13 @@
 ﻿@page "/productos"
 @inject HttpClient Http
+@inject IJSRuntime JS
 
 <PageTitle>Productos — StockIQ</PageTitle>
 
 <h1>Productos</h1>
 
-<button class="btn btn-primary mb-3" @onclick="Nuevo">+ Nuevo producto</button>
+<button class="btn btn-primary mb-3 me-2" @onclick="Nuevo">+ Nuevo producto</button>
+<button class="btn btn-outline-light mb-3" @onclick="AbrirImportar">Importar desde Excel</button>
 
 @if (!string.IsNullOrEmpty(errorGeneral))
 {
@@ -275,6 +277,73 @@ else
         </div>
     </div>
 }
+@* ---------- Ventana: importar desde Excel ---------- *@
+@if (mostrarImportar)
+{
+    <div class="sq-backdrop" @onclick="CerrarImportar">
+        <div class="sq-modal" style="max-height:90vh;overflow-y:auto" @onclick:stopPropagation="true">
+            <h4>Importar productos desde Excel</h4>
+            <div class="sq-sub">
+                Cargá muchos productos de una sola vez. Los códigos que ya existen se omiten, no se modifican.
+            </div>
+
+            <div class="sq-field">
+                <label>1. Descargá la plantilla y completala</label>
+                <div>
+                    <button class="btn btn-secondary" @onclick="DescargarPlantilla" disabled="@importando">
+                        Descargar plantilla Excel
+                    </button>
+                </div>
+            </div>
+
+            <div class="sq-field">
+                <label>2. Subí el archivo completado (.xlsx)</label>
+                <InputFile class="form-control" accept=".xlsx" OnChange="ElegirArchivo" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorImportar))
+            {
+                <div class="alert alert-danger">@errorImportar</div>
+            }
+
+            @if (resultadoImportar != null)
+            {
+                <div class="alert alert-success">
+                    Se crearon <b>@resultadoImportar.Creados</b> productos.
+                    @if (resultadoImportar.YaExistian > 0)
+                    {
+                        <span> @resultadoImportar.YaExistian ya existían y se omitieron.</span>
+                    }
+                </div>
+
+                @if (resultadoImportar.Errores.Count > 0)
+                {
+                    <div class="alert alert-warning mb-2">
+                        <b>@resultadoImportar.Errores.Count</b> filas tienen problemas y no se importaron.
+                        Corregilas en el Excel y volvé a subirlo (los productos ya creados se omiten solos).
+                    </div>
+                    <ul style="max-height:180px;overflow-y:auto;font-size:14px">
+                        @foreach (var e in resultadoImportar.Errores.Take(50))
+                        {
+                            <li>Fila @e.Fila @(string.IsNullOrEmpty(e.Codigo) ? "" : $"({e.Codigo})"): @e.Mensaje</li>
+                        }
+                    </ul>
+                    @if (resultadoImportar.Errores.Count > 50)
+                    {
+                        <div class="text-muted small">Se muestran los primeros 50 problemas.</div>
+                    }
+                }
+            }
+
+            <div class="sq-actions">
+                <button class="btn btn-secondary" @onclick="CerrarImportar">Cerrar</button>
+                <button class="btn btn-primary" @onclick="Importar" disabled="@(importando || archivoImportar == null)">
+                    @(importando ? "Importando..." : "Importar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
 
 @* ---------- Ventana: confirmar desactivación ---------- *@
 @if (aDesactivar != null)
@@ -506,6 +575,104 @@ else
         await Cargar();
     }
 
+    // ---------- Importar desde Excel ----------
+    private bool mostrarImportar;
+    private bool importando;
+    private IBrowserFile? archivoImportar;
+    private string? errorImportar;
+    private ResultadoImportacion? resultadoImportar;
+
+    private void AbrirImportar()
+    {
+        archivoImportar = null;
+        errorImportar = null;
+        resultadoImportar = null;
+        mostrarImportar = true;
+    }
+
+    private void CerrarImportar() => mostrarImportar = false;
+
+    private void ElegirArchivo(InputFileChangeEventArgs e)
+    {
+        archivoImportar = e.File;
+        errorImportar = null;
+        resultadoImportar = null;
+    }
+
+    private async Task DescargarPlantilla()
+    {
+        errorImportar = null;
+        try
+        {
+            var resp = await Http.GetAsync("api/ImportacionProductos/plantilla");
+            if (!resp.IsSuccessStatusCode)
+            {
+                errorImportar = "No se pudo descargar la plantilla.";
+                return;
+            }
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync();
+            await JS.InvokeVoidAsync("descargarArchivo", "StockIQ_Plantilla_Productos.xlsx", Convert.ToBase64String(bytes));
+        }
+        catch
+        {
+            errorImportar = "No se pudo conectar con el servidor.";
+        }
+    }
+
+    private async Task Importar()
+    {
+        if (archivoImportar == null) return;
+
+        errorImportar = null;
+        resultadoImportar = null;
+        importando = true;
+        try
+        {
+            using var contenido = new MultipartFormDataContent();
+            var archivo = new StreamContent(archivoImportar.OpenReadStream(5_000_000));
+            archivo.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            contenido.Add(archivo, "archivo", archivoImportar.Name);
+
+            var resp = await Http.PostAsync("api/ImportacionProductos", contenido);
+            if (resp.IsSuccessStatusCode)
+            {
+                resultadoImportar = await resp.Content.ReadFromJsonAsync<ResultadoImportacion>();
+                await Cargar();
+            }
+            else
+            {
+                var detalle = await resp.Content.ReadAsStringAsync();
+                errorImportar = string.IsNullOrWhiteSpace(detalle)
+                    ? "No se pudo importar el archivo."
+                    : detalle.Trim('"');
+            }
+        }
+        catch (IOException)
+        {
+            errorImportar = "El archivo es demasiado grande (máximo 5 MB).";
+        }
+        catch
+        {
+            errorImportar = "No se pudo conectar con el servidor.";
+        }
+        importando = false;
+    }
+
+    public class ResultadoImportacion
+    {
+        public int Creados { get; set; }
+        public int YaExistian { get; set; }
+        public List<ErrorImportacion> Errores { get; set; } = new();
+    }
+
+    public class ErrorImportacion
+    {
+        public int Fila { get; set; }
+        public string? Codigo { get; set; }
+        public string Mensaje { get; set; } = string.Empty;
+    }
     public class ProductoDto
     {
         public int Id { get; set; }
