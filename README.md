@@ -12,12 +12,15 @@ Un comercio con varios canales de venta necesita saber qué le queda en stock, q
 
 - **Dashboard** con indicadores clave: ventas del mes, ticket promedio, stock crítico, valor del inventario, ventas de los últimos 30 días y por canal, y los productos que se agotan en menos de 7 días.
 - **Productos** con stock mínimo (crítico) configurable. El producto que llega al mínimo se marca en rojo y suma al contador del menú.
+- **Importación de productos desde Excel**: se descarga una plantilla, se completa y se sube. El sistema valida fila por fila, omite los códigos que ya existen e informa qué filas tienen errores y por qué. El stock inicial queda registrado en el historial.
 - **Categorías** con garantía en meses. No se eliminan: se desactivan, y no se puede desactivar una categoría con productos activos.
 - **Ventas** con descuento automático de stock, anulación con reposición y canal de venta (Mostrador, Tienda Nube, Empretienda, MercadoLibre). Abre mostrando las ventas activas de hoy; las anuladas y los días anteriores se piden con los filtros.
-- **Predicción de demanda** por producto y por mes, con ML.NET sobre el historial de ventas, y alerta de riesgo de quiebre.
+- **Movimientos de stock**: ingreso de mercadería, ajustes de inventario con motivo obligatorio e historial completo (ventas, anulaciones, ingresos y ajustes), con el usuario responsable y la fecha de cada movimiento.
+- **Predicción de demanda** por producto y por mes, con ML.NET sobre el historial de ventas, y alerta de riesgo de quiebre. Los resultados se guardan en memoria para que la pantalla responda rápido.
 - **Reportes en Excel** (solo Admin): el usuario elige qué exportar (categoría, nivel de stock, período, estado, canal) y ve cuántos registros se van a descargar. El archivo incluye totales y una hoja de detalle.
 - **Usuarios y roles** (Admin y Empleado), con datos personales mínimos (nombre, apellido, DNI, teléfono, domicilio y correo), validados mientras se escriben y editables.
 - **Recuperación de contraseña** por correo electrónico, con token de un solo uso.
+- **Hora argentina**: las fechas se guardan en UTC y se muestran, filtran y exportan en hora de Argentina (UTC-3), de modo que "hoy" y los cortes de mes coinciden con el día real del comercio.
 - **Información relevante siempre a la vista**: cada pantalla abre con tarjetas de resumen y lo crítico primero.
 
 ## Tecnologías
@@ -55,7 +58,7 @@ StockIQ.Web             Aplicación Blazor WebAssembly
 
 1. Clonar el repositorio:
    ```
-   git clone https://github.com/<tu-usuario>/StockIQ.git
+   git clone https://github.com/Gastonvico7/StockIQ.git
    ```
 2. Configurar `StockIQ.API/appsettings.json`:
    - `ConnectionStrings:DefaultConnection`: cadena de conexión a tu SQL Server.
@@ -79,7 +82,9 @@ Desde **Reportes** (con usuario Admin) se pueden cargar dos años de ventas simu
 ## Seguridad y datos personales
 
 - Las contraseñas se guardan solo como hash y deben cumplir una política de complejidad.
+- **Bloqueo de cuenta**: después de 5 intentos fallidos de inicio de sesión la cuenta se bloquea 10 minutos; un ingreso correcto reinicia el contador.
 - Los permisos se validan en la API, no solo en la pantalla: un Empleado no accede a Reportes ni a Usuarios.
+- Cada movimiento de stock queda registrado con el usuario responsable, tomado de la sesión y no de lo que envíe el cliente.
 - Los datos personales de los usuarios se piden con criterio de minimización, según la Ley 25.326 de Protección de Datos Personales.
 - `appsettings.json` del repositorio **no contiene credenciales reales**.
 
